@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import { IsEnum, IsInt, IsOptional, IsString, Matches, MaxLength, Min } from 'class-validator';
-import { AttendanceType } from '@app/common';
+import { AttendanceType, Role } from '@app/common';
 import { PaginationQueryDto } from '../common/pagination.dto';
 
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
@@ -39,6 +39,11 @@ export class QueryAttendancesDto extends QueryMyAttendancesDto {
   @IsInt()
   @Min(1)
   employeeId?: number;
+
+  /** Filter hak akses pemilik absensi: SUPER_ADMIN, ADMIN (Admin HRD), atau EMPLOYEE (Karyawan). */
+  @IsOptional()
+  @IsEnum(Role, { message: 'Filter hak akses harus SUPER_ADMIN, ADMIN, atau EMPLOYEE' })
+  role?: Role;
 }
 
 export class StatsQueryDto {

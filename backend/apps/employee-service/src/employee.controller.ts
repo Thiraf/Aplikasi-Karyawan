@@ -1,6 +1,6 @@
 import { Controller } from '@nestjs/common';
 import { MessagePattern, Payload } from '@nestjs/microservices';
-import { EMPLOYEE_PATTERNS } from '@app/common';
+import { EMPLOYEE_PATTERNS, Role } from '@app/common';
 import { CreateEmployeeInput, EmployeeService, FindEmployeesQuery, UpdateEmployeeInput } from './employee.service';
 
 @Controller()
@@ -50,5 +50,10 @@ export class EmployeeController {
   @MessagePattern(EMPLOYEE_PATTERNS.ACTIVE_IDS)
   activeIds() {
     return this.employees.activeIds();
+  }
+
+  @MessagePattern(EMPLOYEE_PATTERNS.IDS_BY_ROLES)
+  idsByRoles(@Payload() data: { roles: Role[] }) {
+    return this.employees.idsByRoles(data.roles);
   }
 }

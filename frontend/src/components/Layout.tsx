@@ -146,7 +146,7 @@ export function Layout() {
       >
         <div className="brand">
           <span className="brand-full"><BrandLogo height={26} subtitle="Portal Absensi WFH" /></span>
-          <img className="brand-mark" src="/favicon.svg" alt="Dexa Group" width={36} height={36} />
+          <img className="brand-mark" src="/brand/dexa-icon-192.png" alt="Dexa Group" width={36} height={36} />
           {isMobile ? (
             <button ref={closeBtnRef} className="icon-btn sidebar-btn" onClick={() => closeDrawer()} aria-label="Tutup menu navigasi">
               <Icon name="x" size={20} />

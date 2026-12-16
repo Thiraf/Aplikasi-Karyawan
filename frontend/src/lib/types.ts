@@ -25,7 +25,7 @@ export interface Attendance {
   attendedAt: string;
   photoUrl: string;
   notes: string | null;
-  employee?: Pick<Employee, 'id' | 'employeeCode' | 'fullName' | 'department' | 'position'> | null;
+  employee?: Pick<Employee, 'id' | 'employeeCode' | 'fullName' | 'department' | 'position' | 'role'> | null;
 }
 
 export interface TodayStatus {

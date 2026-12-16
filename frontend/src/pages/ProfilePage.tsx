@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useState, type FormEvent, type ReactNode } from 'react';
 import { Avatar } from '../components/Avatar';
 import { RoleBadge } from '../components/RoleBadge';
 import { Button } from '../components/Button';
@@ -11,6 +11,7 @@ import { authClient, authErrorMessage } from '../lib/auth-client';
 import { formatDate } from '../lib/format';
 import { isStrongPassword, PASSWORD_HINT } from '../lib/password';
 import { useDocumentTitle } from '../lib/useDocumentTitle';
+import { PhoneEditor } from './PhoneEditor';
 
 export function ProfilePage() {
   useDocumentTitle('Profil Saya');
@@ -40,10 +41,10 @@ export function ProfilePage() {
   };
 
   const u = user!;
-  const rows: [string, string | null][] = [
+  const rows: [string, ReactNode][] = [
     ['NIK', u.employeeCode],
     ['Email', u.email],
-    ['Telepon', u.phone],
+    ['Telepon', <PhoneEditor phone={u.phone} />],
     ['Departemen', u.department],
     ['Jabatan', u.position],
     ['Tanggal bergabung', u.joinDate ? formatDate(u.joinDate, 'short') : null],
@@ -51,7 +52,7 @@ export function ProfilePage() {
 
   return (
     <>
-      <PageHeader title="Profil Saya" subtitle="Data karyawan dikelola oleh HRD." />
+      <PageHeader title="Profil Saya" subtitle="Nomor telepon dapat Anda ubah sendiri. Data lainnya dikelola oleh HRD." />
       <div className="profile-grid">
         <div className="card">
           <div className="profile-head">

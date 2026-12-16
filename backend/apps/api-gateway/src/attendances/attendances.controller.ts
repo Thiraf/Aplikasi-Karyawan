@@ -99,8 +99,15 @@ export class AttendancesController {
   /** [Admin HRD] Monitoring seluruh absensi (view only). */
   @Roles(...ADMIN_ROLES)
   @Get()
-  async findAll(@Query() query: QueryAttendancesDto) {
-    const result = await sendRpc<Paginated<AttendanceDto>>(this.attendanceClient, ATTENDANCE_PATTERNS.FIND_ALL, query);
+  async findAll(@Query() { role, ...query }: QueryAttendancesDto) {
+    // filter hak akses: data role ada di employee-service, jadi ambil dulu ID karyawannya
+    const employeeIds = role
+      ? await sendRpc<number[]>(this.employeeClient, EMPLOYEE_PATTERNS.IDS_BY_ROLES, { roles: [role] })
+      : undefined;
+    const result = await sendRpc<Paginated<AttendanceDto>>(this.attendanceClient, ATTENDANCE_PATTERNS.FIND_ALL, {
+      ...query,
+      employeeIds,
+    });
     // API composition: lengkapi data absensi dengan data karyawan dari employee-service
     const ids = [...new Set(result.data.map((a) => a.employeeId))];
     const employees = await sendRpc<EmployeeDto[]>(this.employeeClient, EMPLOYEE_PATTERNS.FIND_BY_IDS, { ids });
@@ -112,7 +119,7 @@ export class AttendancesController {
         return withPhotoUrl({
           ...a,
           employee: e
-            ? { id: e.id, employeeCode: e.employeeCode, fullName: e.fullName, department: e.department, position: e.position }
+            ? { id: e.id, employeeCode: e.employeeCode, fullName: e.fullName, department: e.department, position: e.position, role: e.role }
             : null,
         });
       }),

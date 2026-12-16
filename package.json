@@ -1,0 +1,18 @@
+{
+  "name": "dexa-absensi-wfh",
+  "private": true,
+  "description": "Absensi WFH & Monitoring Karyawan Dexa Group: perintah gabungan untuk backend (NestJS) dan frontend (React)",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "setup": "npm install && cd backend && npm install && cd ../frontend && npm install",
+    "db:init": "cd backend && npm run db:init",
+    "dev": "concurrently -k -n BACKEND,FRONTEND -c yellow,cyan \"cd backend && npm run start:dev\" \"cd frontend && npm run dev\"",
+    "build": "cd backend && npm run build && cd ../frontend && npm run build",
+    "start": "concurrently -k -n BACKEND,FRONTEND -c yellow,cyan \"cd backend && npm run start:prod\" \"cd frontend && npm run preview\""
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  }
+}

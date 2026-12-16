@@ -14,6 +14,8 @@ export interface CreateAttendanceInput {
 
 export interface FindAttendancesQuery {
   employeeId?: number;
+  /** Batasi ke daftar karyawan tertentu (mis. hasil filter hak akses dari gateway). */
+  employeeIds?: number[];
   type?: AttendanceType;
   from?: string; // YYYY-MM-DD
   to?: string; // YYYY-MM-DD
@@ -72,6 +74,11 @@ export class AttendanceService {
     const qb = this.repo.createQueryBuilder('a').orderBy('a.attendedAt', 'DESC');
 
     if (q.employeeId) qb.andWhere('a.employeeId = :employeeId', { employeeId: q.employeeId });
+    if (Array.isArray(q.employeeIds)) {
+      // daftar kosong = tidak ada karyawan yang cocok -> hasil kosong
+      if (!q.employeeIds.length) return paginate([], 0, page, limit);
+      qb.andWhere('a.employeeId IN (:...employeeIds)', { employeeIds: q.employeeIds });
+    }
     if (q.type) qb.andWhere('a.type = :type', { type: q.type });
     if (q.from) qb.andWhere('a.attendanceDate >= :from', { from: q.from });
     if (q.to) qb.andWhere('a.attendanceDate <= :to', { to: q.to });

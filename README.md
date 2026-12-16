@@ -75,18 +75,29 @@ DDL lengkap ada di [`backend/database/schema.sql`](backend/database/schema.sql).
 ### 1. Database
 Gunakan MySQL lokal, atau jalankan `docker compose up -d` (MySQL 8, password root: `root`).
 
-> Jalankan perintah di bawah **satu per baris**. Windows PowerShell 5.1 tidak mendukung `&&`.
+### 2. Jalankan (cukup dari folder root)
+Jalankan **satu per baris** (Windows PowerShell 5.1 tidak mendukung `&&`):
 
-### 2. Backend
 ```powershell
-cd backend
-npm install
-copy .env.example .env      # HANYA jika backend/.env belum ada; lalu isi DB_* dan BETTER_AUTH_SECRET
+npm run setup               # install dependensi root, backend, dan frontend (cukup sekali)
+copy backend.env.example backend.env   # HANYA jika backend/.env belum ada; lalu isi DB_* dan BETTER_AUTH_SECRET
 npm run db:init             # membuat database dexa_wfh dan semua tabel (cukup sekali)
-npm run start:dev           # menjalankan ke-4 service sekaligus (watch mode)
+npm run dev                 # backend (4 service) + frontend sekaligus, mode watch
 ```
+
+Buka **http://localhost:5173**. Untuk berhenti, tekan `Ctrl+C` sekali; backend dan frontend ikut berhenti bersamaan.
+
 `BETTER_AUTH_SECRET` bisa dibuat dengan: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`
-Untuk mode produksi: `npm run build && npm run start:prod`.
+
+| Perintah (di root) | Fungsi |
+|---|---|
+| `npm run setup` | Install semua dependensi |
+| `npm run db:init` | Membuat database & tabel |
+| `npm run dev` | Menjalankan backend + frontend (development) |
+| `npm run build` | Build backend + frontend |
+| `npm start` | Menjalankan hasil build (backend + preview frontend di :4173) |
+
+Backend dan frontend tetap bisa dijalankan terpisah: `cd backend` lalu `npm run start:dev`, dan `cd frontend` lalu `npm run dev`.
 
 Pada start pertama, akun **Super Admin default** dibuat otomatis. Pada database lama, akun admin default dengan email yang sama otomatis dinaikkan menjadi Super Admin, dan kolom `employees.role` dimigrasikan sendiri oleh employee-service ([`002_super_admin.sql`](backend/database/migrations/002_super_admin.sql)):
 
@@ -95,15 +106,6 @@ Pada start pertama, akun **Super Admin default** dibuat otomatis. Pada database 
 | `admin@dexa.local` | `Admin123!` |
 
 Akun ini bisa diubah lewat `SEED_ADMIN_EMAIL` dan `SEED_ADMIN_PASSWORD`.
-
-### 3. Frontend (di terminal terpisah)
-```powershell
-cd frontend
-npm install
-npm run dev                 # http://localhost:5173  (/api di-proxy ke gateway :3000)
-```
-
-> Setelah memperbarui kode, **restart** `npm run start:dev` dan `npm run dev`, lalu login ulang. Sesi sekarang memakai cookie httpOnly, jadi sesi lama (token di localStorage) tidak berlaku lagi.
 
 Dokumentasi API (Swagger): **http://localhost:3000/api/docs**
 
@@ -118,6 +120,7 @@ Dokumentasi API (Swagger): **http://localhost:3000/api/docs**
 | GET | `/api/auth/get-session` | login | Sesi aktif |
 | POST | `/api/auth/change-password` | login | Ganti password sendiri |
 | GET | `/api/me` | login | Profil karyawan yang sedang login |
+| PATCH | `/api/me` | login | Ubah nomor telepon sendiri (`{ "phone" }`). Field lain ditolak |
 | POST | `/api/attendances` | login | Absen (`multipart`: `type`=`CHECK_IN`/`CHECK_OUT`, `photo`, `notes?`) |
 | GET | `/api/attendances/:id/photo` | pemilik / HRD | Foto bukti absen (tidak di-cache publik) |
 | GET | `/api/attendances/today` | login | Status absen hari ini |
@@ -137,7 +140,7 @@ Browser memakai cookie sesi (httpOnly, `SameSite=Lax`). Request yang mengubah da
 - **Login**: memakai client `better-auth/react`. Pesan error ditampilkan dalam Bahasa Indonesia.
 - **Absen Hari Ini**: jam live (WIB), status check-in dan check-out, serta komponen **PhotoCapture**. Foto bisa diambil dari kamera dengan *watermark* tanggal, jam, dan nama, atau diunggah dari file (drag & drop).
 - **Riwayat Absensi**: filter tanggal dan jenis, paginasi, foto bisa diperbesar.
-- **Profil**: lihat data diri dan ganti password (sesi di perangkat lain ikut dicabut).
+- **Profil**: lihat data diri, ubah nomor telepon sendiri, dan ganti password (sesi di perangkat lain ikut dicabut). Data master lainnya (NIK, nama, email, jabatan, hak akses) hanya bisa diubah HRD.
 - **Admin HRD**
   - **Dashboard**: statistik kehadiran hari ini.
   - **Data Karyawan**: CRUD lengkap dengan pencarian, filter status, validasi form, konfirmasi hapus, serta mengaktifkan dan menonaktifkan karyawan.
@@ -165,7 +168,7 @@ Browser memakai cookie sesi (httpOnly, `SameSite=Lax`). Request yang mengubah da
 ## Identitas visual Dexa Group
 
 - Warna mengikuti dexagroup.com: merah Dexa `#e30613` / `#c8102e` (tombol, link, status aktif), merah tua `#a52823`, aksen oranye `#f7941d`, dan sidebar arang `#262628`. Semua token ada di bagian atas `frontend/src/styles.css`.
-- Logo resmi (wordmark putih) di `frontend/public/brand/`, dipakai lewat komponen `BrandLogo`. Favicon memakai gradasi merah yang sama.
+- Logo resmi (wordmark putih) di `frontend/public/brand/`, dipakai lewat komponen `BrandLogo`. Favicon, ikon aplikasi di HP (apple-touch-icon), dan logo sidebar ramping memakai logo bulat "d" resmi dari dexagroup.com.
 - Font **Open Sans** di-host sendiri (`@fontsource-variable/open-sans`), tanpa request ke Google Fonts.
 
 ## Aksesibilitas & kemudahan pakai (WCAG 2.2 AA)

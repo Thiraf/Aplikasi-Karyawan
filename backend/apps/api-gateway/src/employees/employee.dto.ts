@@ -6,7 +6,10 @@ import {
 import { PASSWORD_MESSAGE, PASSWORD_PATTERN, Role } from '@app/common';
 import { PaginationQueryDto } from '../common/pagination.dto';
 
-const emptyToNull = ({ value }: { value: unknown }) => (value === '' ? null : value);
+export const emptyToNull = ({ value }: { value: unknown }) => (value === '' ? null : value);
+/** Format nomor telepon: angka, spasi, +, -; 6-20 karakter. Dipakai juga di halaman profil. */
+export const PHONE_PATTERN = /^[0-9+\-\s]{6,20}$/;
+export const PHONE_MESSAGE = 'Nomor telepon tidak valid';
 
 export class CreateEmployeeDto {
   /** NIK karyawan. @example EMP-0001 */
@@ -36,7 +39,7 @@ export class CreateEmployeeDto {
   @IsOptional()
   @Transform(emptyToNull)
   @ValidateIf((_, v) => v !== null)
-  @Matches(/^[0-9+\-\s]{6,20}$/, { message: 'Nomor telepon tidak valid' })
+  @Matches(PHONE_PATTERN, { message: PHONE_MESSAGE })
   phone?: string | null;
 
   @IsOptional()

@@ -214,6 +214,13 @@ export class EmployeeService implements OnApplicationBootstrap {
     const rows = await this.repo.find({ select: { id: true }, where: { isActive: true } });
     return rows.map((r) => r.id);
   }
+
+  /** ID karyawan dengan hak akses tertentu (termasuk nonaktif), untuk filter monitoring absensi. */
+  async idsByRoles(roles: Role[]): Promise<number[]> {
+    if (!roles?.length) return [];
+    const rows = await this.repo.find({ select: { id: true }, where: { role: In(roles) } });
+    return rows.map((r) => r.id);
+  }
 }
 
 function toDto(e: Employee): EmployeeDto {

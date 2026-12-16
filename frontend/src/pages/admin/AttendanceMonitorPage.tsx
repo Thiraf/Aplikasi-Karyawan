@@ -11,28 +11,22 @@ import { PhotoThumb } from '../../components/PhotoThumb';
 import { useToast } from '../../components/Toast';
 import { api, errorMessage } from '../../lib/api';
 import { ATTENDANCE_LABEL, formatDate, formatTime, todayISO } from '../../lib/format';
-import type { Attendance, Employee, Paginated } from '../../lib/types';
+import { RoleBadge } from '../../components/RoleBadge';
+import type { Attendance, Paginated } from '../../lib/types';
 import { useDocumentTitle } from '../../lib/useDocumentTitle';
 
 const LIMIT = 15;
-const DEFAULT_FILTERS = { from: todayISO(-6), to: todayISO(), employeeId: '', type: '' };
+/** role: '' = semua, atau salah satu hak akses (SUPER_ADMIN / ADMIN / EMPLOYEE). */
+const DEFAULT_FILTERS = { from: todayISO(-6), to: todayISO(), role: '', type: '' };
 
 /** Monitoring absensi seluruh karyawan (view only). */
 export function AttendanceMonitorPage() {
   useDocumentTitle('Monitoring Absensi');
   const toast = useToast();
-  const [employees, setEmployees] = useState<Employee[]>([]);
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [page, setPage] = useState(1);
   const [result, setResult] = useState<Paginated<Attendance> | null>(null);
   const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    api
-      .get<Paginated<Employee>>('/employees', { params: { limit: 100 } })
-      .then(({ data }) => setEmployees(data.data))
-      .catch(() => undefined);
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -44,7 +38,7 @@ export function AttendanceMonitorPage() {
           limit: LIMIT,
           from: filters.from || undefined,
           to: filters.to || undefined,
-          employeeId: filters.employeeId || undefined,
+          role: filters.role || undefined,
           type: filters.type || undefined,
         },
       })
@@ -70,6 +64,7 @@ export function AttendanceMonitorPage() {
         </div>
       ),
     },
+    { key: 'role', header: 'Akses', render: (a) => (a.employee ? <RoleBadge role={a.employee.role} /> : <span className="muted">—</span>) },
     { key: 'date', header: 'Tanggal', render: (a) => formatDate(a.attendanceDate, 'short') },
     { key: 'type', header: 'Jenis', render: (a) => <Badge tone={a.type === 'CHECK_IN' ? 'success' : 'info'}>{ATTENDANCE_LABEL[a.type]}</Badge> },
     { key: 'time', header: 'Jam', render: (a) => <span className="mono">{formatTime(a.attendedAt, true)} WIB</span> },
@@ -88,18 +83,20 @@ export function AttendanceMonitorPage() {
         <div className="filters" role="search" aria-label="Filter data absensi">
           <TextField label="Dari tanggal" type="date" value={filters.from} max={filters.to || undefined} onChange={(e) => update('from', e.target.value)} />
           <TextField label="Sampai tanggal" type="date" value={filters.to} min={filters.from || undefined} onChange={(e) => update('to', e.target.value)} />
-          <SelectField label="Karyawan" value={filters.employeeId} onChange={(e) => update('employeeId', e.target.value)}>
-            <option value="">Semua karyawan</option>
-            {employees.map((e) => <option key={e.id} value={e.id}>{e.fullName} ({e.employeeCode})</option>)}
+          <SelectField label="Hak akses" value={filters.role} onChange={(e) => update('role', e.target.value)}>
+            <option value="">Semua</option>
+            <option value="SUPER_ADMIN">Super Admin</option>
+            <option value="ADMIN">Admin HRD</option>
+            <option value="EMPLOYEE">Karyawan</option>
           </SelectField>
           <SelectField label="Jenis" value={filters.type} onChange={(e) => update('type', e.target.value)}>
             <option value="">Semua</option>
             <option value="CHECK_IN">Check-in</option>
             <option value="CHECK_OUT">Check-out</option>
           </SelectField>
-          <Button variant="ghost" onClick={() => { setPage(1); setFilters(DEFAULT_FILTERS); }}>Reset</Button>
+          <Button variant="soft" icon="refresh" onClick={() => { setPage(1); setFilters(DEFAULT_FILTERS); }}>Reset</Button>
         </div>
-        <DataTable caption="Data absensi seluruh karyawan" columns={columns} rows={result?.data ?? []} rowKey={(a) => a.id} loading={loading} emptyTitle="Tidak ada data absensi" emptyText="Coba ubah filter tanggal atau karyawan." />
+        <DataTable caption="Data absensi seluruh karyawan" columns={columns} rows={result?.data ?? []} rowKey={(a) => a.id} loading={loading} emptyTitle="Tidak ada data absensi" emptyText="Coba ubah filter tanggal atau hak akses." />
         {result && <Pagination {...result.meta} onChange={setPage} />}
       </div>
     </>

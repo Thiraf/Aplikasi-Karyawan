@@ -4,7 +4,7 @@ import { TextAreaField } from '../../components/FormField';
 import { Icon } from '../../components/Icon';
 import { LiveClock } from '../../components/LiveClock';
 import { PageHeader } from '../../components/PageHeader';
-import { PhotoCapture } from '../../components/PhotoCapture';
+import { PhotoField } from '../../components/PhotoField';
 import { PhotoThumb } from '../../components/PhotoThumb';
 import { PageLoader } from '../../components/Spinner';
 import { useToast } from '../../components/Toast';
@@ -39,6 +39,7 @@ export function AttendancePage() {
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -60,7 +61,8 @@ export function AttendancePage() {
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     if (!nextType) return;
-    if (!photo) return setError('Foto bukti WFH wajib diambil atau diunggah');
+    if (!photo) return setPhotoError('Foto bukti WFH wajib diambil atau diunggah');
+    setPhotoError(null);
     setError(null);
     setSubmitting(true);
     try {
@@ -91,7 +93,7 @@ export function AttendancePage() {
           <div className="card clock-card">
             <LiveClock />
           </div>
-          <div className="card">
+          <div className="card status-card">
             <h2 className="card-title">Status Hari Ini</h2>
             <div className="status-tiles">
               <StatusTile label="Check-in" record={today?.checkIn ?? null} />
@@ -100,7 +102,7 @@ export function AttendancePage() {
           </div>
         </div>
 
-        <div className="card">
+        <div className="card attendance-form-card">
           {nextType ? (
             <form onSubmit={onSubmit} className="stack" aria-labelledby="attendance-form-title" noValidate>
               <div>
@@ -112,11 +114,20 @@ export function AttendancePage() {
                 </p>
               </div>
               <ol className="steps" aria-label="Langkah absen">
-                <li className={photo ? 'done' : 'current'}><span>1</span> Ambil / unggah foto</li>
-                <li className={photo ? 'current' : ''}><span>2</span> Tulis catatan (opsional)</li>
+                <li className={photo ? 'done' : 'current'}><span>1</span> Foto bukti</li>
+                <li className={photo ? 'current' : ''}><span>2</span> Catatan</li>
                 <li><span>3</span> Kirim absen</li>
               </ol>
-              <PhotoCapture value={photo} onChange={setPhoto} watermark={user!.fullName} disabled={submitting} />
+              <PhotoField
+                value={photo}
+                onChange={(f) => {
+                  setPhoto(f);
+                  if (f) setPhotoError(null);
+                }}
+                watermark={user!.fullName}
+                disabled={submitting}
+                error={photoError}
+              />
               <TextAreaField
                 label="Catatan"
                 placeholder={nextType === 'CHECK_IN' ? 'Contoh: Rencana kerja hari ini...' : 'Contoh: Ringkasan pekerjaan hari ini...'}

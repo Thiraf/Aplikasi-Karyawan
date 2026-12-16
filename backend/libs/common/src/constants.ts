@@ -26,6 +26,7 @@ export const EMPLOYEE_PATTERNS = {
   UPDATE: 'employee.update',
   REMOVE: 'employee.remove',
   ACTIVE_IDS: 'employee.active_ids',
+  IDS_BY_ROLES: 'employee.ids_by_roles',
 } as const;
 
 export const ATTENDANCE_PATTERNS = {

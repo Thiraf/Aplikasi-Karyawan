@@ -1,8 +1,10 @@
-import { Controller, Get, Inject } from '@nestjs/common';
+import { Body, Controller, Get, Inject, Patch } from '@nestjs/common';
 import { ClientProxy } from '@nestjs/microservices';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { AuthUser, EMPLOYEE_PATTERNS, EMPLOYEE_SERVICE, EmployeeDto, sendRpc } from '@app/common';
+import { audit } from './common/audit';
 import { CurrentUser } from './common/decorators';
+import { UpdateProfileDto } from './profile.dto';
 
 @ApiTags('Profile')
 @ApiBearerAuth()
@@ -14,6 +16,20 @@ export class ProfileController {
   @Get()
   async me(@CurrentUser() user: AuthUser) {
     const employee = await sendRpc<EmployeeDto>(this.employeeClient, EMPLOYEE_PATTERNS.FIND_ONE, { id: user.employeeId });
+    return { ...employee, role: user.role };
+  }
+
+  /**
+   * Karyawan memperbarui nomor teleponnya sendiri. Target selalu akun yang sedang login
+   * (dari sesi, bukan dari parameter), sehingga tidak bisa dipakai mengubah data orang lain.
+   */
+  @Patch()
+  async updateMe(@Body() dto: UpdateProfileDto, @CurrentUser() user: AuthUser) {
+    const employee = await sendRpc<EmployeeDto>(this.employeeClient, EMPLOYEE_PATTERNS.UPDATE, {
+      id: user.employeeId,
+      changes: { phone: dto.phone },
+    });
+    audit(user, 'profile.update', { employeeId: user.employeeId, fields: ['phone'] });
     return { ...employee, role: user.role };
   }
 }

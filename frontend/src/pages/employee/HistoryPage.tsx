@@ -62,7 +62,7 @@ export function HistoryPage() {
             <option value="CHECK_IN">Check-in</option>
             <option value="CHECK_OUT">Check-out</option>
           </SelectField>
-          <Button variant="ghost" onClick={() => { setPage(1); setFilters({ from: '', to: '', type: '' }); }}>Reset</Button>
+          <Button variant="soft" icon="refresh" onClick={() => { setPage(1); setFilters({ from: '', to: '', type: '' }); }}>Reset</Button>
         </div>
         <DataTable caption="Riwayat absensi WFH Anda" columns={columns} rows={result?.data ?? []} rowKey={(a) => a.id} loading={loading} emptyTitle="Belum ada riwayat absensi" emptyText="Coba ubah rentang tanggal." />
         {result && <Pagination {...result.meta} onChange={setPage} />}

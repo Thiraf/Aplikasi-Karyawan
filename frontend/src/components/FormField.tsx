@@ -22,7 +22,8 @@ function FieldShell({ label, error, hint, required, id, children }: FieldShellPr
       {label && (
         <label htmlFor={id} className="field-label">
           {label}
-          {required ? <span className="req" aria-hidden="true"> *</span> : <span className="optional"> (opsional)</span>}
+          {/* hanya field wajib yang ditandai (*); field lain otomatis dianggap opsional */}
+          {required && <span className="req" aria-hidden="true"> *</span>}
         </label>
       )}
       {children(describedBy)}
