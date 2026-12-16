@@ -1,0 +1,45 @@
+{
+  "name": "dexa-wfh-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Backend microservices Aplikasi Absensi WFH & Monitoring Karyawan (NestJS + MySQL)",
+  "scripts": {
+    "build": "nest build auth-service && nest build employee-service && nest build attendance-service && nest build api-gateway",
+    "db:init": "node scripts/db-init.js",
+    "start:auth": "nest start auth-service --watch",
+    "start:employee": "nest start employee-service --watch",
+    "start:attendance": "nest start attendance-service --watch",
+    "start:gateway": "nest start api-gateway --watch",
+    "start:dev": "concurrently -k -n AUTH,EMPLOYEE,ATTEND,GATEWAY -c magenta,blue,green,yellow \"npm:start:auth\" \"npm:start:employee\" \"npm:start:attendance\" \"npm:start:gateway\"",
+    "start:prod": "concurrently -k -n AUTH,EMPLOYEE,ATTEND,GATEWAY \"node dist/apps/auth-service/main\" \"node dist/apps/employee-service/main\" \"node dist/apps/attendance-service/main\" \"node dist/apps/api-gateway/main\""
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.2.13",
+    "@nestjs/config": "^4.0.4",
+    "@nestjs/core": "^11.2.13",
+    "@nestjs/microservices": "^11.2.13",
+    "@nestjs/platform-express": "^11.2.13",
+    "@nestjs/serve-static": "^5.0.5",
+    "@nestjs/swagger": "^11.4.8",
+    "@nestjs/typeorm": "^11.0.3",
+    "better-auth": "^1.7.30",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.15.1",
+    "dotenv": "^18.0.10",
+    "http-proxy-middleware": "^3.0.11",
+    "mysql2": "^3.27.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "typeorm": "^1.1.4"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^11.0.24",
+    "@nestjs/schematics": "^11.1.0",
+    "@types/express": "^5.0.6",
+    "@types/multer": "^2.3.0",
+    "@types/node": "^22.20.8",
+    "concurrently": "^10.1.0",
+    "ts-loader": "^9.6.2",
+    "typescript": "^5.9.3"
+  }
+}

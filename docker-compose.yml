@@ -1,0 +1,17 @@
+# Opsional: MySQL 8 untuk development jika belum ada MySQL lokal.
+# Jalankan: docker compose up -d   lalu   cd backend && npm run db:init
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: dexa-wfh-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: dexa_wfh
+      TZ: UTC
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+volumes:
+  mysql-data:
