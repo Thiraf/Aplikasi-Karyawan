@@ -1,0 +1,6 @@
+{
+  // Pakai TypeScript milik proyek (5.9, sama dengan yang dipakai build), bukan versi bawaan VS Code.
+  // Backend & frontend memakai versi TypeScript yang sama.
+  "typescript.tsdk": "backend/node_modules/typescript/lib",
+  "typescript.enablePromptUseWorkspaceTsdk": true
+}

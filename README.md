@@ -143,7 +143,10 @@ Browser memakai cookie sesi (httpOnly, `SameSite=Lax`). Request yang mengubah da
   - **Data Karyawan**: CRUD lengkap dengan pencarian, filter status, validasi form, konfirmasi hapus, serta mengaktifkan dan menonaktifkan karyawan.
   - **Monitoring Absensi**: hanya bisa dilihat, dengan filter rentang tanggal, karyawan, dan jenis.
 - Komponen custom (`frontend/src/components`): `Button`, `TextField`/`SelectField`/`TextAreaField`/`Switch`, `Modal`/`ConfirmDialog`, `DataTable`, `Pagination`, `StatCard`, `Badge`, `Avatar`, `LiveClock`, `PhotoCapture`, `PhotoThumb`, `Toast`, `ProtectedRoute`, `Layout`.
-- Tampilan responsif, termasuk sidebar yang bisa dibuka-tutup di mobile.
+- **Responsif untuk smartphone, tablet, dan PC/laptop** (diuji di 360, 390, 768, 1024, 1280, 1440, dan 1920 px):
+  - Sidebar punya 3 mode: lebar di desktop (bisa diramping-kan, pilihan disimpan), ramping berisi ikon + tooltip di tablet/laptop kecil, dan laci geser dengan top bar di smartphone.
+  - Di smartphone, tabel tampil sebagai kartu berlabel (tanpa geser ke samping), form tampil sebagai *bottom sheet*, dan tombol dibuat selebar layar.
+  - Ukuran teks input 16px agar iPhone tidak zoom otomatis, dan target sentuh minimal 44px.
 
 ## Hak akses
 

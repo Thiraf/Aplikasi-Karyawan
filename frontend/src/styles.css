@@ -107,13 +107,24 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .stack { display: flex; flex-direction: column; gap: 16px; }
 .link { color: var(--brand-600); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; font-size: 14px; }
 .link:hover { color: var(--brand-650); }
+.card-head .link { display: inline-flex; align-items: center; min-height: 32px; } /* target sentuh >= 24px (WCAG 2.5.8) */
 
 /* ---------- Shell / layout ---------- */
-.shell { display: grid; grid-template-columns: 264px minmax(0, 1fr); min-height: 100%; }
+/*
+ * 3 mode sidebar (logika di Layout.tsx):
+ *  >= 1200px  : lebar 264px (bisa diramping-kan pengguna)
+ *  861-1199px : ramping 76px, ikon saja + tooltip (bisa dilebarkan)
+ *  <= 860px   : top bar + laci (drawer) geser dari kiri
+ */
+.shell {
+  --sidebar-w: 264px;
+  display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr); min-height: 100%;
+}
+.shell.collapsed { --sidebar-w: 76px; }
 
 .sidebar {
-  position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column;
-  background: var(--sidebar); color: var(--sidebar-text); padding: 0 12px 16px;
+  position: sticky; top: 0; z-index: 20; height: 100vh; height: 100dvh; display: flex; flex-direction: column;
+  background: var(--sidebar); color: var(--sidebar-text); padding: 0 12px 16px; min-width: 0;
 }
 .sidebar::before {
   /* aksen garis merah-oranye khas header dexagroup.com */
@@ -121,7 +132,15 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   background: linear-gradient(90deg, var(--brand-700), var(--brand-500) 60%, var(--accent-orange));
 }
 
-.brand { padding: 22px 10px 18px; border-bottom: 1px solid var(--sidebar-2); margin-bottom: 6px; }
+.brand {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 20px 4px 16px 10px; border-bottom: 1px solid var(--sidebar-2); margin-bottom: 6px;
+}
+.brand-full { min-width: 0; }
+.brand-mark { display: none; border-radius: 9px; }
+.sidebar-btn { color: var(--sidebar-muted); flex: none; width: 40px; height: 40px; }
+.sidebar-btn:hover { background: var(--sidebar-2); color: #fff; }
+.sidebar-btn:focus-visible { outline-color: #fff; }
 .brand-logo { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 6px; }
 .login-hero .brand-logo { align-self: flex-start; }
 .brand-logo img { display: block; max-width: 100%; object-fit: contain; }
@@ -153,10 +172,33 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .user-chip-text strong { color: #fff; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .user-chip-text span { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+/* ----- sidebar ramping (ikon saja) ----- */
+.shell.collapsed .sidebar { padding: 0 10px 14px; }
+.shell.collapsed .brand { flex-direction: column; justify-content: center; padding: 18px 0 12px; gap: 10px; }
+.shell.collapsed .brand-full { display: none; }
+.shell.collapsed .brand-mark { display: block; }
+.shell.collapsed .nav { overflow: visible; }
+.shell.collapsed .nav-section { font-size: 0; height: 1px; padding: 0; margin: 12px 10px; background: var(--sidebar-2); }
+.shell.collapsed .nav-link { justify-content: center; padding: 10px 0; border-left: 0; }
+.shell.collapsed .nav-link.active { box-shadow: inset 3px 0 0 var(--accent-orange); }
+.shell.collapsed .user-chip { justify-content: center; padding: 6px 0; }
+.shell.collapsed .nav-text,
+.shell.collapsed .user-chip-text {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+/* tooltip label saat sidebar ramping (label asli tetap dibacakan screen reader) */
+.shell.collapsed [data-tip] { position: relative; }
+.shell.collapsed [data-tip]:hover::after,
+.shell.collapsed [data-tip]:focus-visible::after {
+  content: attr(data-tip); position: absolute; left: calc(100% + 14px); top: 50%; transform: translateY(-50%);
+  background: #111113; color: #fff; font-size: 13px; font-weight: 600; line-height: 1.3; padding: 7px 10px;
+  border-radius: 8px; white-space: nowrap; box-shadow: var(--shadow); pointer-events: none; z-index: 70;
+}
+
 .topbar { display: none; }
 .sidebar-backdrop { display: none; }
 
-.content { padding: 32px 40px 56px; max-width: 1280px; width: 100%; }
+.content { padding: 32px 40px 56px; max-width: 1280px; width: 100%; margin-inline: auto; }
 
 .page-header {
   display: flex; align-items: flex-end; justify-content: space-between; gap: 16px;
@@ -456,7 +498,7 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
 .detail-list dd { margin: 0; font-weight: 600; word-break: break-word; }
 
 /* ---------- Login ---------- */
-.login-page { display: grid; grid-template-columns: 1.1fr 1fr; min-height: 100vh; }
+.login-page { display: grid; grid-template-columns: 1.1fr 1fr; min-height: 100vh; min-height: 100dvh; }
 .login-hero {
   display: flex; flex-direction: column; justify-content: space-between; padding: 40px 56px;
   color: #fff; position: relative; overflow: hidden;
@@ -486,17 +528,23 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   .shell { grid-template-columns: minmax(0, 1fr); }
   .topbar {
     display: flex; align-items: center; gap: 12px; position: sticky; top: 0; z-index: 30;
-    padding: 8px 12px; background: var(--brand-700); color: #fff;
+    padding: 8px 12px; background: var(--brand-700); color: #fff; box-shadow: 0 1px 0 rgb(0 0 0 / 0.08);
   }
   .topbar .icon-btn { color: #fff; width: var(--target); height: var(--target); }
   .topbar .icon-btn:hover { background: rgb(255 255 255 / 0.15); }
   .topbar .icon-btn:focus-visible { outline-color: #fff; }
+  .topbar-avatar { margin-left: auto; text-decoration: none; display: inline-grid; place-items: center; width: var(--target); height: var(--target); border-radius: 50%; }
+  .topbar-avatar:focus-visible { outline-color: #fff; }
   .sidebar {
-    position: fixed; z-index: 40; left: 0; top: 0; width: 280px;
-    transform: translateX(-100%); transition: transform 0.2s ease-out; visibility: hidden;
+    position: fixed; z-index: 40; left: 0; top: 0; width: min(300px, 86vw);
+    transform: translateX(-100%); visibility: hidden;
+    /* saat menutup: sembunyikan (visibility) SETELAH animasi geser selesai */
+    transition: transform 0.22s ease-out, visibility 0s linear 0.22s;
   }
-  .sidebar.open { transform: none; box-shadow: var(--shadow-lg); visibility: visible; }
-  .sidebar-backdrop { display: block; position: fixed; inset: 0; z-index: 35; background: rgb(0 0 0 / 0.45); }
+  /* saat membuka: langsung terlihat agar tombol tutup bisa langsung menerima fokus */
+  .sidebar.open { transform: none; box-shadow: var(--shadow-lg); visibility: visible; transition: transform 0.22s ease-out, visibility 0s; }
+  .sidebar-backdrop { display: block; position: fixed; inset: 0; z-index: 35; background: rgb(0 0 0 / 0.45); animation: fade 0.15s ease-out; }
+  .input { font-size: 16px; } /* < 16px membuat iOS Safari otomatis zoom saat input difokus */
   .content { padding: 20px 16px 40px; }
   .page-header h1 { font-size: 23px; }
   .login-page { grid-template-columns: 1fr; }
@@ -508,6 +556,35 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   .btn-sm { min-height: 40px; }
 }
 
+/* Tabel -> kartu berlabel di smartphone, tanpa geser horizontal */
+@media (max-width: 640px) {
+  .table-wrap { margin: 0; overflow: visible; }
+  .table, .table tbody, .table tr, .table td { display: block; width: 100%; }
+  .table thead {
+    position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
+  }
+  .table tbody tr {
+    border: 1px solid var(--border); border-radius: var(--radius); padding: 4px 14px;
+    margin-bottom: 12px; background: var(--surface); box-shadow: var(--shadow-sm);
+  }
+  .table tbody tr:hover { background: var(--surface); }
+  .table td {
+    display: flex; align-items: center; justify-content: space-between; gap: 14px;
+    padding: 10px 0; text-align: right !important; min-width: 0;
+  }
+  .table td::before {
+    content: attr(data-label); flex: none; text-align: left;
+    font-size: 12px; font-weight: 700; color: var(--text-2); text-transform: uppercase; letter-spacing: 0.04em;
+  }
+  .table td:not([data-label])::before { content: none; }
+  .table tbody tr:last-child td { border-bottom: 1px solid var(--border); }
+  .table tbody tr td:last-child { border-bottom: 0; }
+  .table td.cell-actions { justify-content: flex-end; }
+  .table td > * { min-width: 0; }
+  .table .person, .table .two-line { text-align: left; }
+  .table .clamp { max-width: none; }
+}
+
 @media (max-width: 520px) {
   .stats-grid { grid-template-columns: 1fr; }
   .status-tiles { grid-template-columns: 1fr; }
@@ -515,6 +592,27 @@ ul, ol { margin: 0; padding: 0; list-style: none; }
   .detail-list div { grid-template-columns: 1fr; gap: 2px; }
   .password-rules { grid-template-columns: 1fr; }
   .toast-stack { left: 12px; right: 12px; bottom: 12px; }
+  .toast { max-width: none; }
+  .page-actions { width: 100%; }
+  .page-actions .btn { flex: 1; }
+  .pagination { flex-direction: column; align-items: stretch; text-align: center; }
+  .pagination-controls { justify-content: space-between; }
+  .segmented { align-self: stretch; }
+  .segmented button { flex: 1; justify-content: center; }
+  .photo-actions { flex-wrap: wrap; }
+  .photo-actions .btn { flex: 1; }
+  /* modal jadi lembar dari bawah (bottom sheet) agar mudah dijangkau jempol */
+  .modal-backdrop { padding: 0; place-items: end center; }
+  .modal { max-height: 92vh; max-height: 92dvh; border-radius: 18px 18px 0 0; }
+  .modal-header, .modal-body { padding-inline: 16px; }
+  .modal-footer { border-radius: 0; padding: 12px 16px; }
+  .modal-footer > * { flex: 1; }
+}
+
+@media (max-width: 380px) {
+  .content { padding: 16px 12px 32px; }
+  .live-clock-time { font-size: 36px; }
+  .card { padding: 18px 16px; }
 }
 
 /* Hormati preferensi pengguna yang sensitif terhadap animasi (WCAG 2.3.3) */

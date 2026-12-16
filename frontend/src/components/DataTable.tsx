@@ -23,26 +23,30 @@ interface DataTableProps<T> {
   emptyText?: string;
 }
 
-/** Tabel generik dengan caption, header ber-scope, serta state loading & kosong. */
+/**
+ * Tabel generik dengan caption, header ber-scope, serta state loading & kosong.
+ * Di layar sempit (<= 640px) setiap baris tampil sebagai kartu berlabel (lihat styles.css).
+ */
 export function DataTable<T>({ caption, columns, rows, rowKey, loading, emptyTitle = 'Belum ada data', emptyText }: DataTableProps<T>) {
   return (
     <div className="table-wrap" aria-busy={loading || undefined}>
-      <table className="table">
+      {/* role eksplisit: semantik tabel tetap terbaca walau di smartphone baris ditampilkan sebagai kartu */}
+      <table className="table" role="table">
         <caption className="sr-only">{caption}</caption>
-        <thead>
-          <tr>
+        <thead role="rowgroup">
+          <tr role="row">
             {columns.map((c) => (
-              <th key={c.key} scope="col" style={{ width: c.width, textAlign: c.align }}>
+              <th key={c.key} scope="col" role="columnheader" style={{ width: c.width, textAlign: c.align }}>
                 {c.srOnlyHeader ? <span className="sr-only">{c.header}</span> : c.header}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {rows.map((row) => (
-            <tr key={rowKey(row)}>
+            <tr key={rowKey(row)} role="row">
               {columns.map((c) => (
-                <td key={c.key} style={{ textAlign: c.align }} data-label={c.header}>{c.render(row)}</td>
+                <td key={c.key} role="cell" style={{ textAlign: c.align }} data-label={c.srOnlyHeader ? undefined : c.header} className={c.srOnlyHeader ? 'cell-actions' : undefined}>{c.render(row)}</td>
               ))}
             </tr>
           ))}
