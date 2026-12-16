@@ -12,12 +12,14 @@ import { useToast } from '../../components/Toast';
 import { api, errorMessage } from '../../lib/api';
 import { ATTENDANCE_LABEL, formatDate, formatTime, todayISO } from '../../lib/format';
 import type { Attendance, Employee, Paginated } from '../../lib/types';
+import { useDocumentTitle } from '../../lib/useDocumentTitle';
 
 const LIMIT = 15;
 const DEFAULT_FILTERS = { from: todayISO(-6), to: todayISO(), employeeId: '', type: '' };
 
 /** Monitoring absensi seluruh karyawan (view only). */
 export function AttendanceMonitorPage() {
+  useDocumentTitle('Monitoring Absensi');
   const toast = useToast();
   const [employees, setEmployees] = useState<Employee[]>([]);
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
@@ -72,7 +74,7 @@ export function AttendanceMonitorPage() {
     { key: 'type', header: 'Jenis', render: (a) => <Badge tone={a.type === 'CHECK_IN' ? 'success' : 'info'}>{ATTENDANCE_LABEL[a.type]}</Badge> },
     { key: 'time', header: 'Jam', render: (a) => <span className="mono">{formatTime(a.attendedAt, true)} WIB</span> },
     { key: 'notes', header: 'Catatan', render: (a) => <span className="clamp">{a.notes || <span className="muted">—</span>}</span> },
-    { key: 'photo', header: 'Bukti', align: 'center', width: '80px', render: (a) => <PhotoThumb src={a.photoUrl} caption={`${a.employee?.fullName ?? ''} • ${ATTENDANCE_LABEL[a.type]} ${formatDate(a.attendanceDate, 'short')} ${formatTime(a.attendedAt)} WIB`} /> },
+    { key: 'photo', header: 'Bukti', align: 'center', width: '80px', render: (a) => <PhotoThumb src={a.photoUrl} caption={`Foto ${ATTENDANCE_LABEL[a.type].toLowerCase()} ${a.employee?.fullName ?? ''}, ${formatDate(a.attendanceDate, 'short')} pukul ${formatTime(a.attendedAt)} WIB`} /> },
   ];
 
   return (
@@ -83,7 +85,7 @@ export function AttendanceMonitorPage() {
         actions={<Badge tone="neutral"><Icon name="clipboard" size={14} /> Hanya lihat</Badge>}
       />
       <div className="card">
-        <div className="filters">
+        <div className="filters" role="search" aria-label="Filter data absensi">
           <TextField label="Dari tanggal" type="date" value={filters.from} max={filters.to || undefined} onChange={(e) => update('from', e.target.value)} />
           <TextField label="Sampai tanggal" type="date" value={filters.to} min={filters.from || undefined} onChange={(e) => update('to', e.target.value)} />
           <SelectField label="Karyawan" value={filters.employeeId} onChange={(e) => update('employeeId', e.target.value)}>
@@ -97,7 +99,7 @@ export function AttendanceMonitorPage() {
           </SelectField>
           <Button variant="ghost" onClick={() => { setPage(1); setFilters(DEFAULT_FILTERS); }}>Reset</Button>
         </div>
-        <DataTable columns={columns} rows={result?.data ?? []} rowKey={(a) => a.id} loading={loading} emptyTitle="Tidak ada data absensi" emptyText="Coba ubah filter tanggal atau karyawan." />
+        <DataTable caption="Data absensi seluruh karyawan" columns={columns} rows={result?.data ?? []} rowKey={(a) => a.id} loading={loading} emptyTitle="Tidak ada data absensi" emptyText="Coba ubah filter tanggal atau karyawan." />
         {result && <Pagination {...result.meta} onChange={setPage} />}
       </div>
     </>

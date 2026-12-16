@@ -36,6 +36,7 @@ const MYSQL_POOL = 'MYSQL_POOL';
           baseURL: config.get('BETTER_AUTH_URL', 'http://localhost:3000'),
           trustedOrigins: config.get<string>('CORS_ORIGIN', 'http://localhost:5173').split(','),
           sessionHours: Number(config.get('SESSION_EXPIRES_HOURS', 8)),
+          secureCookies: config.get('NODE_ENV') === 'production',
         }),
     },
     AuthService,

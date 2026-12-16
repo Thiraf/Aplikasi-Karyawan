@@ -25,11 +25,20 @@ export interface SessionUser {
   role: Role;
 }
 
+/**
+ * Kredensial sesi Better Auth dari request client: cookie httpOnly (browser)
+ * atau header Authorization: Bearer (klien API / Swagger).
+ */
+export interface AuthCredentials {
+  cookie?: string;
+  authorization?: string;
+}
+
 /** User yang sedang login, ditempel API Gateway ke request. */
 export interface AuthUser extends SessionUser {
   employeeId: number;
-  /** Bearer token sesi, diteruskan ke auth-service untuk operasi admin. */
-  token: string;
+  /** Diteruskan ke auth-service agar operasi admin diotorisasi oleh Better Auth. */
+  credentials: AuthCredentials;
 }
 
 /** Perubahan akun login yang disinkronkan ke Better Auth. */

@@ -1,9 +1,9 @@
 import { OmitType, PartialType } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
-  IsBoolean, IsEmail, IsEnum, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, MinLength, ValidateIf,
+  IsBoolean, IsEmail, IsEnum, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, ValidateIf,
 } from 'class-validator';
-import { Role } from '@app/common';
+import { PASSWORD_MESSAGE, PASSWORD_PATTERN, Role } from '@app/common';
 import { PaginationQueryDto } from '../common/pagination.dto';
 
 const emptyToNull = ({ value }: { value: unknown }) => (value === '' ? null : value);
@@ -27,8 +27,10 @@ export class CreateEmployeeDto {
   @MaxLength(100)
   email!: string;
 
+  /** Minimal 8 karakter, mengandung huruf besar, huruf kecil, dan angka. */
   @IsString()
-  @MinLength(8, { message: 'Password minimal 8 karakter' })
+  @MaxLength(128)
+  @Matches(PASSWORD_PATTERN, { message: PASSWORD_MESSAGE })
   password!: string;
 
   @IsOptional()
@@ -52,7 +54,7 @@ export class CreateEmployeeDto {
   position?: string | null;
 
   @IsOptional()
-  @IsEnum(Role, { message: 'Role harus ADMIN atau EMPLOYEE' })
+  @IsEnum(Role, { message: 'Hak akses harus SUPER_ADMIN, ADMIN, atau EMPLOYEE' })
   role?: Role;
 
   @IsOptional()
@@ -72,7 +74,8 @@ export class UpdateEmployeeDto extends PartialType(OmitType(CreateEmployeeDto, [
   @IsOptional()
   @Transform(({ value }) => (value === '' ? undefined : value))
   @IsString()
-  @MinLength(8, { message: 'Password minimal 8 karakter' })
+  @MaxLength(128)
+  @Matches(PASSWORD_PATTERN, { message: PASSWORD_MESSAGE })
   password?: string;
 }
 
@@ -80,6 +83,7 @@ export class QueryEmployeesDto extends PaginationQueryDto {
   /** Cari berdasarkan nama, email, NIK, atau departemen. */
   @IsOptional()
   @IsString()
+  @MaxLength(100)
   search?: string;
 
   @IsOptional()

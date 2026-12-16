@@ -4,6 +4,7 @@ import { NestFactory } from '@nestjs/core';
 import { MicroserviceOptions, Transport } from '@nestjs/microservices';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { toNodeHandler } from 'better-auth/node';
+import { assertSecureConfig } from '@app/common';
 import { AppModule } from './app.module';
 import type { BetterAuthInstance } from './better-auth.config';
 import { BETTER_AUTH } from './constants';
@@ -15,6 +16,7 @@ import { BETTER_AUTH } from './constants';
  *  - TCP             : verifikasi sesi & manajemen akun untuk service lain.
  */
 async function bootstrap() {
+  assertSecureConfig({ requireAuthSecret: true });
   // body parser dimatikan: Better Auth membaca body request mentah sendiri
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: false });
   const auth = app.get<BetterAuthInstance>(BETTER_AUTH);

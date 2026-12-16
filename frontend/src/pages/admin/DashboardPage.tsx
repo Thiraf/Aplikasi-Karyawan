@@ -10,8 +10,10 @@ import { useToast } from '../../components/Toast';
 import { api, errorMessage } from '../../lib/api';
 import { ATTENDANCE_LABEL, formatDate, formatTime, todayISO } from '../../lib/format';
 import type { Attendance, DailyStats, Paginated } from '../../lib/types';
+import { useDocumentTitle } from '../../lib/useDocumentTitle';
 
 export function DashboardPage() {
+  useDocumentTitle('Dashboard HRD');
   const toast = useToast();
   const [stats, setStats] = useState<DailyStats | null>(null);
   const [recent, setRecent] = useState<Attendance[]>([]);
@@ -44,25 +46,25 @@ export function DashboardPage() {
     },
     { key: 'type', header: 'Jenis', render: (a) => <Badge tone={a.type === 'CHECK_IN' ? 'success' : 'info'}>{ATTENDANCE_LABEL[a.type]}</Badge> },
     { key: 'time', header: 'Jam', render: (a) => <span className="mono">{formatTime(a.attendedAt)} WIB</span> },
-    { key: 'photo', header: 'Foto', align: 'center', width: '80px', render: (a) => <PhotoThumb src={a.photoUrl} caption={a.employee?.fullName} /> },
+    { key: 'photo', header: 'Foto', align: 'center', width: '80px', render: (a) => <PhotoThumb src={a.photoUrl} caption={`Foto ${ATTENDANCE_LABEL[a.type].toLowerCase()} ${a.employee?.fullName ?? ''}`} /> },
   ];
 
   return (
     <>
       <PageHeader title="Dashboard HRD" subtitle={`Ringkasan kehadiran WFH • ${formatDate(todayISO())}`} />
-      <div className="stats-grid">
+      <section className="stats-grid" aria-label="Ringkasan kehadiran hari ini">
         <StatCard label="Karyawan aktif" value={stats?.totalEmployees ?? '–'} icon="users" tone="primary" />
         <StatCard label="Sudah check-in" value={stats?.checkedIn ?? '–'} icon="login" tone="success" hint={stats ? `${rate}% dari karyawan aktif` : undefined} />
         <StatCard label="Belum check-in" value={stats?.notCheckedIn ?? '–'} icon="alert" tone="warning" />
         <StatCard label="Sudah check-out" value={stats?.checkedOut ?? '–'} icon="logout" tone="info" />
-      </div>
+      </section>
 
       <div className="card">
         <div className="card-head">
-          <h3 className="card-title">Aktivitas absensi hari ini</h3>
+          <h2 className="card-title">Aktivitas absensi hari ini</h2>
           <Link to="/admin/absensi" className="link">Lihat semua →</Link>
         </div>
-        <DataTable columns={columns} rows={recent} rowKey={(a) => a.id} loading={loading} emptyTitle="Belum ada absensi hari ini" />
+        <DataTable caption="Aktivitas absensi hari ini" columns={columns} rows={recent} rowKey={(a) => a.id} loading={loading} emptyTitle="Belum ada absensi hari ini" />
       </div>
     </>
   );

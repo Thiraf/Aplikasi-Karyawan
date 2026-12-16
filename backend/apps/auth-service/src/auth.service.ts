@@ -1,6 +1,6 @@
 import { HttpStatus, Inject, Injectable, Logger } from '@nestjs/common';
 import { APIError } from 'better-auth/api';
-import { AuthUserChanges, Role, SessionUser, fromAuthRole, rpcError, toAuthRole } from '@app/common';
+import { AuthCredentials, AuthUserChanges, Role, SessionUser, fromAuthRole, rpcError, toAuthRole } from '@app/common';
 import type { BetterAuthInstance } from './better-auth.config';
 import { BETTER_AUTH } from './constants';
 
@@ -9,16 +9,19 @@ const MESSAGES: Record<string, string> = {
   USER_ALREADY_EXISTS: 'Email sudah digunakan akun lain',
   USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL: 'Email sudah digunakan akun lain',
   PASSWORD_TOO_SHORT: 'Password minimal 8 karakter',
+  PASSWORD_TOO_WEAK: 'Password minimal 8 karakter dan wajib mengandung huruf besar, huruf kecil, serta angka',
   PASSWORD_TOO_LONG: 'Password terlalu panjang',
   USER_NOT_FOUND: 'Akun login tidak ditemukan',
   YOU_CANNOT_BAN_YOURSELF: 'Anda tidak dapat menonaktifkan akun sendiri',
   YOU_CANNOT_REMOVE_YOURSELF: 'Anda tidak dapat menghapus akun sendiri',
+  YOU_ARE_NOT_ALLOWED_TO_SET_NON_EXISTENT_VALUE: 'Hak akses tidak dikenal',
 };
 
 /**
  * Operasi akun yang dipakai service lain melalui TCP.
  * Semua operasi admin dijalankan lewat endpoint plugin admin Better Auth dengan
- * token sesi milik admin yang meminta, sehingga hak akses tetap diperiksa Better Auth.
+ * kredensial sesi (cookie / bearer) milik admin yang meminta, sehingga hak akses
+ * tetap diperiksa oleh Better Auth.
  */
 @Injectable()
 export class AuthService {
@@ -26,8 +29,8 @@ export class AuthService {
 
   constructor(@Inject(BETTER_AUTH) private readonly auth: BetterAuthInstance) {}
 
-  async verifySession(token: string): Promise<SessionUser> {
-    const session = await this.auth.api.getSession({ headers: bearer(token) }).catch(() => null);
+  async verifySession(credentials: AuthCredentials): Promise<SessionUser> {
+    const session = await this.auth.api.getSession({ headers: toHeaders(credentials) }).catch(() => null);
     if (!session || session.user.banned) {
       throw rpcError(HttpStatus.UNAUTHORIZED, 'Sesi tidak valid atau sudah berakhir, silakan login ulang');
     }
@@ -35,18 +38,18 @@ export class AuthService {
     return { userId: user.id, email: user.email, name: user.name, role: fromAuthRole(user.role) };
   }
 
-  async createUser(adminToken: string, input: { email: string; password: string; name: string; role: Role }) {
+  async createUser(admin: AuthCredentials, input: { email: string; password: string; name: string; role: Role }) {
     const res = await this.call(() =>
       this.auth.api.createUser({
-        headers: bearer(adminToken),
+        headers: toHeaders(admin),
         body: { email: input.email, password: input.password, name: input.name, role: toAuthRole(input.role) },
       }),
     );
     return { userId: res.user.id };
   }
 
-  async updateUser(adminToken: string, userId: string, changes: AuthUserChanges) {
-    const headers = bearer(adminToken);
+  async updateUser(admin: AuthCredentials, userId: string, changes: AuthUserChanges) {
+    const headers = toHeaders(admin);
     const data: Record<string, string> = {};
     if (changes.name !== undefined) data.name = changes.name;
     if (changes.email !== undefined) data.email = changes.email;
@@ -59,6 +62,8 @@ export class AuthService {
     }
     if (changes.password) {
       await this.call(() => this.auth.api.setUserPassword({ headers, body: { userId, newPassword: changes.password! } }));
+      // password direset HRD -> paksa login ulang di semua perangkat
+      await this.call(() => this.auth.api.revokeUserSessions({ headers, body: { userId } }));
     }
     if (changes.active === false) {
       // ban = karyawan nonaktif: login ditolak & seluruh sesi aktifnya langsung dicabut
@@ -69,22 +74,34 @@ export class AuthService {
     return { success: true };
   }
 
-  async removeUser(adminToken: string, userId: string) {
-    await this.call(() => this.auth.api.removeUser({ headers: bearer(adminToken), body: { userId } }));
+  async removeUser(admin: AuthCredentials, userId: string) {
+    await this.call(() => this.auth.api.removeUser({ headers: toHeaders(admin), body: { userId } }));
     return { success: true };
   }
 
-  /** Seeding: pastikan akun admin HRD default ada. Dipanggil employee-service saat start. */
-  async ensureAdmin(input: { email: string; password: string; name: string }) {
+  /**
+   * Seeding: pastikan akun Super Admin default ada. Dipanggil employee-service saat start bila
+   * belum ada Super Admin sama sekali. Akun lama dengan email yang sama (mis. admin HRD default
+   * dari versi sebelumnya) dinaikkan menjadi Super Admin.
+   */
+  async ensureSuperAdmin(input: { email: string; password: string; name: string }) {
     const ctx = await this.auth.$context;
     const existing = await ctx.internalAdapter.findUserByEmail(input.email.toLowerCase());
-    if (existing) return { userId: existing.user.id, created: false };
+    if (existing) {
+      if (fromAuthRole((existing.user as { role?: string | null }).role) !== Role.SUPER_ADMIN) {
+        await ctx.internalAdapter.updateUser(existing.user.id, { role: toAuthRole(Role.SUPER_ADMIN) });
+        this.logger.log(`Akun ${input.email} dinaikkan menjadi Super Admin`);
+      }
+      return { userId: existing.user.id, created: false };
+    }
 
     // dipanggil server-side tanpa header sesi -> diizinkan oleh plugin admin
     const res = await this.call(() =>
-      this.auth.api.createUser({ body: { email: input.email, password: input.password, name: input.name, role: 'admin' } }),
+      this.auth.api.createUser({
+        body: { email: input.email, password: input.password, name: input.name, role: toAuthRole(Role.SUPER_ADMIN) },
+      }),
     );
-    this.logger.log(`Akun admin HRD default dibuat di Better Auth: ${input.email}`);
+    this.logger.log(`Akun Super Admin default dibuat di Better Auth: ${input.email}`);
     return { userId: res.user.id, created: true };
   }
 
@@ -102,6 +119,10 @@ export class AuthService {
   }
 }
 
-function bearer(token: string): Headers {
-  return new Headers({ authorization: `Bearer ${token}` });
+/** Hanya header kredensial yang diteruskan ke Better Auth. */
+function toHeaders(c: AuthCredentials | undefined): Headers {
+  const headers = new Headers();
+  if (c?.cookie) headers.set('cookie', c.cookie);
+  if (c?.authorization) headers.set('authorization', c.authorization);
+  return headers;
 }

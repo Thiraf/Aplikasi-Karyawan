@@ -80,6 +80,18 @@ export class AttendanceService {
     return paginate(rows.map(toDto), total, page, limit);
   }
 
+  async findOne(id: number): Promise<AttendanceDto> {
+    const row = await this.repo.findOne({ where: { id } });
+    if (!row) throw rpcError(HttpStatus.NOT_FOUND, 'Data absensi tidak ditemukan');
+    return toDto(row);
+  }
+
+  /** Path seluruh foto milik seorang karyawan (untuk dihapus bersama datanya). */
+  async photosByEmployee(employeeId: number): Promise<string[]> {
+    const rows = await this.repo.find({ select: { photoUrl: true }, where: { employeeId } });
+    return rows.map((r) => r.photoUrl);
+  }
+
   async today(employeeId: number) {
     const date = todayIn(this.timeZone);
     const rows = await this.repo.find({ where: { employeeId, attendanceDate: date } });

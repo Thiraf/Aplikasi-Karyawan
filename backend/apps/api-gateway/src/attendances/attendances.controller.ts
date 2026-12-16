@@ -1,28 +1,45 @@
 import {
-  BadRequestException, Body, Controller, Get, Inject, Post, Query, UploadedFile, UseInterceptors,
+  BadRequestException, Body, Controller, ForbiddenException, Get, Inject, NotFoundException, Param, ParseIntPipe, Post,
+  Query, Res, UploadedFile, UseInterceptors,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { ClientProxy } from '@nestjs/microservices';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { ApiBearerAuth, ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
-import { promises as fs } from 'fs';
+import { ApiBearerAuth, ApiBody, ApiConsumes, ApiProduces, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import type { Response } from 'express';
+import { existsSync } from 'fs';
 import {
-  ATTENDANCE_PATTERNS, ATTENDANCE_SERVICE, AttendanceDto, AttendanceType, EMPLOYEE_PATTERNS, EMPLOYEE_SERVICE,
-  EmployeeDto, AuthUser, Paginated, Role, sendRpc,
+  ATTENDANCE_PATTERNS, ATTENDANCE_SERVICE, AttendanceDto, AttendanceType, AuthUser, EMPLOYEE_PATTERNS, EMPLOYEE_SERVICE,
+  ADMIN_ROLES, EmployeeDto, Paginated, isAdminRole, sendRpc,
 } from '@app/common';
+import { audit } from '../common/audit';
 import { CurrentUser, Roles } from '../common/decorators';
+import { deleteFiles, isGenuineImage, resolvePhotoPath } from '../common/security';
 import { CreateAttendanceDto, QueryAttendancesDto, QueryMyAttendancesDto, StatsQueryDto } from './attendance.dto';
+
+/** Path foto internal tidak pernah dikirim ke client; diganti URL endpoint terproteksi. */
+function withPhotoUrl<T extends AttendanceDto>(a: T): T {
+  return { ...a, photoUrl: `/api/attendances/${a.id}/photo` };
+}
 
 @ApiTags('Attendances')
 @ApiBearerAuth()
 @Controller('attendances')
 export class AttendancesController {
+  private readonly uploadDir: string;
+
   constructor(
     @Inject(ATTENDANCE_SERVICE) private readonly attendanceClient: ClientProxy,
     @Inject(EMPLOYEE_SERVICE) private readonly employeeClient: ClientProxy,
-  ) {}
+    config: ConfigService,
+  ) {
+    this.uploadDir = config.get<string>('UPLOAD_DIR', 'uploads');
+  }
 
   /** Absen WFH (check-in / check-out) dengan foto bukti. Tanggal & jam dicatat oleh server. */
   @Post()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @UseInterceptors(FileInterceptor('photo'))
   @ApiConsumes('multipart/form-data')
   @ApiBody({
@@ -31,8 +48,8 @@ export class AttendancesController {
       required: ['type', 'photo'],
       properties: {
         type: { type: 'string', enum: Object.values(AttendanceType) },
-        notes: { type: 'string' },
-        photo: { type: 'string', format: 'binary' },
+        notes: { type: 'string', maxLength: 255 },
+        photo: { type: 'string', format: 'binary', description: 'JPG/PNG/WEBP, maks. 5 MB' },
       },
     },
   })
@@ -42,37 +59,45 @@ export class AttendancesController {
     @UploadedFile() photo?: Express.Multer.File,
   ) {
     if (!photo) throw new BadRequestException('Foto bukti WFH wajib diunggah');
-    const photoUrl = '/' + photo.path.replace(/\\/g, '/');
     try {
-      return await sendRpc<AttendanceDto>(this.attendanceClient, ATTENDANCE_PATTERNS.CREATE, {
+      if (!(await isGenuineImage(photo.path, photo.mimetype))) {
+        throw new BadRequestException('File bukan gambar JPG, PNG, atau WEBP yang valid');
+      }
+      const created = await sendRpc<AttendanceDto>(this.attendanceClient, ATTENDANCE_PATTERNS.CREATE, {
         employeeId: user.employeeId,
         type: dto.type,
         notes: dto.notes,
-        photoUrl,
+        photoUrl: '/' + photo.path.replace(/\\/g, '/'),
       });
+      audit(user, 'attendance.create', { attendanceId: created.id, type: created.type });
+      return withPhotoUrl(created);
     } catch (err) {
-      await fs.unlink(photo.path).catch(() => undefined); // jangan simpan foto yatim
+      await deleteFiles([photo.path]); // jangan simpan foto yatim / berbahaya
       throw err;
     }
   }
 
   /** Status absen hari ini milik user yang login. */
   @Get('today')
-  today(@CurrentUser() user: AuthUser) {
-    return sendRpc(this.attendanceClient, ATTENDANCE_PATTERNS.TODAY, { employeeId: user.employeeId });
+  async today(@CurrentUser() user: AuthUser) {
+    const t = await sendRpc<{ date: string; checkIn: AttendanceDto | null; checkOut: AttendanceDto | null }>(
+      this.attendanceClient, ATTENDANCE_PATTERNS.TODAY, { employeeId: user.employeeId },
+    );
+    return { ...t, checkIn: t.checkIn && withPhotoUrl(t.checkIn), checkOut: t.checkOut && withPhotoUrl(t.checkOut) };
   }
 
   /** Riwayat absensi milik user yang login. */
   @Get('me')
-  mine(@CurrentUser() user: AuthUser, @Query() query: QueryMyAttendancesDto) {
-    return sendRpc<Paginated<AttendanceDto>>(this.attendanceClient, ATTENDANCE_PATTERNS.FIND_ALL, {
+  async mine(@CurrentUser() user: AuthUser, @Query() query: QueryMyAttendancesDto) {
+    const result = await sendRpc<Paginated<AttendanceDto>>(this.attendanceClient, ATTENDANCE_PATTERNS.FIND_ALL, {
       ...query,
       employeeId: user.employeeId,
     });
+    return { ...result, data: result.data.map(withPhotoUrl) };
   }
 
   /** [Admin HRD] Monitoring seluruh absensi (view only). */
-  @Roles(Role.ADMIN)
+  @Roles(...ADMIN_ROLES)
   @Get()
   async findAll(@Query() query: QueryAttendancesDto) {
     const result = await sendRpc<Paginated<AttendanceDto>>(this.attendanceClient, ATTENDANCE_PATTERNS.FIND_ALL, query);
@@ -84,18 +109,18 @@ export class AttendancesController {
       ...result,
       data: result.data.map((a) => {
         const e = byId.get(a.employeeId);
-        return {
+        return withPhotoUrl({
           ...a,
           employee: e
             ? { id: e.id, employeeCode: e.employeeCode, fullName: e.fullName, department: e.department, position: e.position }
             : null,
-        };
+        });
       }),
     };
   }
 
   /** [Admin HRD] Ringkasan kehadiran harian (hanya karyawan aktif). */
-  @Roles(Role.ADMIN)
+  @Roles(...ADMIN_ROLES)
   @Get('stats')
   async stats(@Query() query: StatsQueryDto) {
     const employeeIds = await sendRpc<number[]>(this.employeeClient, EMPLOYEE_PATTERNS.ACTIVE_IDS, {});
@@ -104,5 +129,23 @@ export class AttendancesController {
     );
     const totalEmployees = employeeIds.length;
     return { ...attendance, totalEmployees, notCheckedIn: Math.max(0, totalEmployees - attendance.checkedIn) };
+  }
+
+  /**
+   * Foto bukti absensi. Hanya pemilik absensi atau Admin HRD yang boleh melihat
+   * (foto wajah termasuk data pribadi — UU PDP No. 27/2022).
+   */
+  @Get(':id/photo')
+  @ApiProduces('image/jpeg', 'image/png', 'image/webp')
+  async photo(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: AuthUser, @Res() res: Response) {
+    const attendance = await sendRpc<AttendanceDto>(this.attendanceClient, ATTENDANCE_PATTERNS.FIND_ONE, { id });
+    if (attendance.employeeId !== user.employeeId && !isAdminRole(user.role)) {
+      throw new ForbiddenException('Anda tidak memiliki akses ke foto ini');
+    }
+    const file = resolvePhotoPath(attendance.photoUrl, this.uploadDir);
+    if (!existsSync(file)) throw new NotFoundException('Foto tidak ditemukan');
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.setHeader('Content-Disposition', 'inline');
+    res.sendFile(file);
   }
 }

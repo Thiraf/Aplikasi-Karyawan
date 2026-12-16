@@ -1,4 +1,4 @@
-export type Role = 'ADMIN' | 'EMPLOYEE';
+export type Role = 'SUPER_ADMIN' | 'ADMIN' | 'EMPLOYEE';
 export type AttendanceType = 'CHECK_IN' | 'CHECK_OUT';
 
 export interface Employee {

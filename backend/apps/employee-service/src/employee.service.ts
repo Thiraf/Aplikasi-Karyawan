@@ -43,27 +43,53 @@ export class EmployeeService implements OnApplicationBootstrap {
     private readonly config: ConfigService,
   ) {}
 
-  onApplicationBootstrap() {
+  async onApplicationBootstrap() {
+    await this.migrateRoleColumn();
     // dijalankan di background agar service tetap bisa start walau auth-service belum siap
     void this.seedAdmin();
   }
 
-  /** Membuat akun (Better Auth) + profil admin HRD default bila belum ada admin. */
+  /**
+   * Migrasi idempoten untuk database lama: kolom employees.role ditambah nilai SUPER_ADMIN
+   * (lihat database/migrations/002_super_admin.sql). Tidak melakukan apa-apa bila sudah ada.
+   */
+  private async migrateRoleColumn() {
+    const [col] = await this.repo.query(
+      `SELECT COLUMN_TYPE AS type FROM information_schema.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'employees' AND COLUMN_NAME = 'role'`,
+    );
+    if (!col || String(col.type).includes('SUPER_ADMIN')) return;
+    await this.repo.query(
+      `ALTER TABLE employees MODIFY role ENUM('SUPER_ADMIN','ADMIN','EMPLOYEE') NOT NULL DEFAULT 'EMPLOYEE'
+       COMMENT 'Cermin auth_users.role (sumber kebenaran otorisasi)'`,
+    );
+    this.logger.log('Migrasi: kolom employees.role kini mendukung SUPER_ADMIN');
+  }
+
+  /**
+   * Membuat akun (Better Auth) + profil Super Admin default bila belum ada Super Admin.
+   * Pada database lama, admin HRD default (SEED_ADMIN_EMAIL) dinaikkan menjadi Super Admin.
+   */
   private async seedAdmin(attempt = 1): Promise<void> {
     try {
-      if ((await this.repo.count({ where: { role: Role.ADMIN } })) > 0) return;
+      if ((await this.repo.count({ where: { role: Role.SUPER_ADMIN } })) > 0) return;
       const email = this.config.get<string>('SEED_ADMIN_EMAIL', 'admin@dexa.local').toLowerCase();
       const name = 'Administrator HRD';
       const { userId } = await firstValueFrom(
         this.authClient
-          .send<{ userId: string }>(AUTH_PATTERNS.ENSURE_ADMIN, {
+          .send<{ userId: string }>(AUTH_PATTERNS.ENSURE_SUPER_ADMIN, {
             email,
             name,
             password: this.config.get<string>('SEED_ADMIN_PASSWORD', 'Admin123!'),
           })
           .pipe(timeout(5000)),
       );
-      if (await this.repo.exists({ where: { userId } })) return;
+      const existing = await this.repo.findOne({ where: { userId } });
+      if (existing) {
+        await this.repo.update(existing.id, { role: Role.SUPER_ADMIN });
+        this.logger.log(`Profil ${email} dinaikkan menjadi Super Admin`);
+        return;
+      }
       await this.repo.save(
         this.repo.create({
           userId,
@@ -72,11 +98,11 @@ export class EmployeeService implements OnApplicationBootstrap {
           email,
           department: 'Human Resources',
           position: 'HR Administrator',
-          role: Role.ADMIN,
+          role: Role.SUPER_ADMIN,
           isActive: true,
         }),
       );
-      this.logger.log(`Profil admin HRD default dibuat: ${email}`);
+      this.logger.log(`Profil Super Admin default dibuat: ${email}`);
     } catch (err: any) {
       if (attempt >= 20) return this.logger.error(`Gagal membuat admin default: ${err?.message ?? err}`);
       this.logger.warn(`Menunggu auth-service untuk seeding admin (percobaan ${attempt})...`);

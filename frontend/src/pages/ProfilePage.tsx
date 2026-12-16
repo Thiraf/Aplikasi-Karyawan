@@ -1,16 +1,19 @@
 import { useState, type FormEvent } from 'react';
 import { Avatar } from '../components/Avatar';
-import { Badge } from '../components/Badge';
+import { RoleBadge } from '../components/RoleBadge';
 import { Button } from '../components/Button';
-import { TextField } from '../components/FormField';
+import { PasswordField } from '../components/PasswordField';
 import { Icon } from '../components/Icon';
 import { PageHeader } from '../components/PageHeader';
 import { useToast } from '../components/Toast';
 import { useAuth } from '../context/AuthContext';
 import { authClient, authErrorMessage } from '../lib/auth-client';
 import { formatDate } from '../lib/format';
+import { isStrongPassword, PASSWORD_HINT } from '../lib/password';
+import { useDocumentTitle } from '../lib/useDocumentTitle';
 
 export function ProfilePage() {
+  useDocumentTitle('Profil Saya');
   const { user } = useAuth();
   const toast = useToast();
   const [form, setForm] = useState({ current: '', next: '', confirm: '' });
@@ -20,7 +23,8 @@ export function ProfilePage() {
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
-    if (form.next.length < 8) return setError('Password baru minimal 8 karakter');
+    if (!isStrongPassword(form.next)) return setError(PASSWORD_HINT);
+    if (form.next === form.current) return setError('Password baru harus berbeda dari password lama');
     if (form.next !== form.confirm) return setError('Konfirmasi password tidak sama');
     setSaving(true);
     // ganti password langsung lewat Better Auth; sesi di perangkat lain ikut dicabut
@@ -53,8 +57,8 @@ export function ProfilePage() {
           <div className="profile-head">
             <Avatar name={u.fullName} size={64} />
             <div>
-              <h3>{u.fullName}</h3>
-              <Badge tone={u.role === 'ADMIN' ? 'accent' : 'neutral'}>{u.role === 'ADMIN' ? 'Admin HRD' : 'Karyawan'}</Badge>
+              <h2 className="profile-name">{u.fullName}</h2>
+              <RoleBadge role={u.role} />
             </div>
           </div>
           <dl className="detail-list">
@@ -67,13 +71,21 @@ export function ProfilePage() {
           </dl>
         </div>
 
-        <form className="card stack" onSubmit={onSubmit}>
-          <h3 className="card-title"><Icon name="key" /> Ganti Password</h3>
-          <TextField label="Password lama" type="password" autoComplete="current-password" value={form.current} onChange={(e) => setForm({ ...form, current: e.target.value })} required />
-          <TextField label="Password baru" type="password" autoComplete="new-password" hint="Minimal 8 karakter" value={form.next} onChange={(e) => setForm({ ...form, next: e.target.value })} required />
-          <TextField label="Konfirmasi password baru" type="password" autoComplete="new-password" value={form.confirm} onChange={(e) => setForm({ ...form, confirm: e.target.value })} required />
-          {error && <div className="alert alert-error"><Icon name="alert" size={18} /> {error}</div>}
-          <Button type="submit" loading={saving} disabled={!form.current || !form.next || !form.confirm}>Simpan Password</Button>
+        <form className="card stack" onSubmit={onSubmit} noValidate aria-label="Ganti password">
+          <h2 className="card-title"><Icon name="key" /> Ganti Password</h2>
+          <p className="muted small">Setelah password diganti, sesi login di perangkat lain akan otomatis diakhiri.</p>
+          <PasswordField label="Password lama" autoComplete="current-password" value={form.current} onChange={(v) => setForm({ ...form, current: v })} required />
+          <PasswordField label="Password baru" autoComplete="new-password" value={form.next} onChange={(v) => setForm({ ...form, next: v })} required showRules />
+          <PasswordField
+            label="Ulangi password baru"
+            autoComplete="new-password"
+            value={form.confirm}
+            onChange={(v) => setForm({ ...form, confirm: v })}
+            required
+            error={form.confirm && form.confirm !== form.next ? 'Password tidak sama' : undefined}
+          />
+          {error && <div className="alert alert-error" role="alert"><Icon name="alert" size={18} /> {error}</div>}
+          <Button type="submit" loading={saving} loadingLabel="Menyimpan password…" disabled={!form.current || !form.next || !form.confirm}>Simpan Password</Button>
         </form>
       </div>
     </>

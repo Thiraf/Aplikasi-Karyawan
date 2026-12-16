@@ -2,6 +2,7 @@ import { Global, Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ClientsModule, Transport } from '@nestjs/microservices';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { ATTENDANCE_SERVICE, AUTH_SERVICE, EMPLOYEE_SERVICE } from '@app/common';
 import { AttendancesModule } from './attendances/attendances.module';
 import { RolesGuard, SessionAuthGuard } from './common/guards';
@@ -33,10 +34,20 @@ const tcpClient = (name: string, hostKey: string, portKey: string, defaultPort: 
 class MicroserviceClientsModule {}
 
 @Module({
-  imports: [ConfigModule.forRoot({ isGlobal: true }), MicroserviceClientsModule, AttendancesModule],
+  imports: [
+    ConfigModule.forRoot({ isGlobal: true }),
+    // rate limit umum: 120 request / menit per IP (endpoint sensitif punya batas lebih ketat)
+    ThrottlerModule.forRoot({
+      throttlers: [{ name: 'default', ttl: 60_000, limit: 120 }],
+      errorMessage: 'Terlalu banyak permintaan. Silakan coba lagi beberapa saat lagi',
+    }),
+    MicroserviceClientsModule,
+    AttendancesModule,
+  ],
   controllers: [HealthController, ProfileController, EmployeesController],
   providers: [
-    // urutan penting: autentikasi dulu, lalu cek role
+    // urutan penting: batasi laju request -> autentikasi -> cek role
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: SessionAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
   ],

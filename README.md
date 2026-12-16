@@ -8,7 +8,7 @@ Jawaban technical test **Fullstack Developer**. Aplikasi ini punya dua bagian:
 | Lapisan  | Teknologi |
 |----------|-----------|
 | Backend  | NestJS 11 (TypeScript), **4 microservice** yang berkomunikasi lewat TCP (`@nestjs/microservices`) |
-| Auth     | **Better Auth** (email & password, plugin `bearer` + `admin`) |
+| Auth     | **Better Auth** (email & password, sesi cookie httpOnly, plugin `admin` + `bearer`) |
 | Database | **MySQL 8** (TypeORM untuk data domain, mysql2 untuk Better Auth) |
 | Frontend | **React 19** + Vite + TypeScript, React Router, `better-auth/react`, Axios |
 
@@ -19,7 +19,7 @@ Jawaban technical test **Fullstack Developer**. Aplikasi ini punya dua bagian:
 ```
                          ┌──────────────────────────────┐
   React (Vite :5173) ──► │  API Gateway  (HTTP :3000)   │  validasi DTO, guard sesi & role,
-   /api, /uploads        │  /api/docs (Swagger)         │  upload foto, API composition
+   /api (same-origin)    │  /api/docs (Swagger)         │  upload foto, API composition
                          └──┬───────────┬───────────┬───┘
          proxy /api/auth/*  │           │ TCP       │ TCP
                 ┌───────────▼──┐  ┌─────▼──────┐  ┌─▼────────────────┐
@@ -46,9 +46,10 @@ Beberapa keputusan desain:
   - Pendaftaran mandiri dimatikan (`disableSignUp`), jadi akun hanya bisa dibuat oleh HRD.
   - Karyawan yang dinonaktifkan akan di-*ban* lewat plugin admin. Login-nya ditolak dan semua sesi aktifnya langsung dicabut.
   - Operasi admin (buat/ubah/hapus user, reset password) dijalankan dengan token sesi milik HRD yang meminta, sehingga hak aksesnya tetap diperiksa oleh Better Auth.
+  - Endpoint plugin admin (`/api/auth/admin/*`) tidak dibuka ke publik. Hierarki role juga ditegakkan di dalam Better Auth (hook `enforceRoleHierarchy`), jadi aturannya tidak bisa dilewati walaupun auth-service dipanggil langsung.
 - **Orkestrasi lintas service (saga sederhana)**: membuat karyawan berarti membuat akun di Better Auth, lalu membuat profil di employee-service. Kalau langkah kedua gagal, akun yang sudah dibuat dihapus lagi (kompensasi).
 - **API composition**: daftar absensi untuk HRD digabungkan dengan data karyawan di gateway, sehingga attendance-service tidak perlu membaca tabel milik service lain.
-- Foto disimpan di `backend/uploads/attendance/YYYY-MM/<uuid>.<ext>` (JPG/PNG/WEBP, maksimal 5 MB). Kalau penyimpanan absensi gagal, file foto ikut dihapus.
+- Foto disimpan di `backend/uploads/attendance/YYYY-MM/<uuid>.<ext>` (JPG/PNG/WEBP, maksimal 5 MB). Folder ini **tidak** disajikan secara publik: foto hanya bisa dibuka lewat `GET /api/attendances/:id/photo` oleh pemiliknya atau HRD. Kalau penyimpanan absensi gagal, file foto ikut dihapus.
 
 ## Struktur database
 
@@ -87,7 +88,7 @@ npm run start:dev           # menjalankan ke-4 service sekaligus (watch mode)
 `BETTER_AUTH_SECRET` bisa dibuat dengan: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`
 Untuk mode produksi: `npm run build && npm run start:prod`.
 
-Pada start pertama, akun **Admin HRD default** dibuat otomatis:
+Pada start pertama, akun **Super Admin default** dibuat otomatis. Pada database lama, akun admin default dengan email yang sama otomatis dinaikkan menjadi Super Admin, dan kolom `employees.role` dimigrasikan sendiri oleh employee-service ([`002_super_admin.sql`](backend/database/migrations/002_super_admin.sql)):
 
 | Email | Password |
 |-------|----------|
@@ -99,8 +100,10 @@ Akun ini bisa diubah lewat `SEED_ADMIN_EMAIL` dan `SEED_ADMIN_PASSWORD`.
 ```powershell
 cd frontend
 npm install
-npm run dev                 # http://localhost:5173  (/api & /uploads di-proxy ke gateway :3000)
+npm run dev                 # http://localhost:5173  (/api di-proxy ke gateway :3000)
 ```
+
+> Setelah memperbarui kode, **restart** `npm run start:dev` dan `npm run dev`, lalu login ulang. Sesi sekarang memakai cookie httpOnly, jadi sesi lama (token di localStorage) tidak berlaku lagi.
 
 Dokumentasi API (Swagger): **http://localhost:3000/api/docs**
 
@@ -110,12 +113,13 @@ Dokumentasi API (Swagger): **http://localhost:3000/api/docs**
 
 | Method | Path | Akses | Keterangan |
 |--------|------|-------|------------|
-| POST | `/api/auth/sign-in/email` | publik | Login dengan Better Auth, mengembalikan `token` |
+| POST | `/api/auth/sign-in/email` | publik | Login dengan Better Auth, menyetel cookie sesi `dexa-wfh.session_token` |
 | POST | `/api/auth/sign-out` | login | Logout |
 | GET | `/api/auth/get-session` | login | Sesi aktif |
 | POST | `/api/auth/change-password` | login | Ganti password sendiri |
 | GET | `/api/me` | login | Profil karyawan yang sedang login |
 | POST | `/api/attendances` | login | Absen (`multipart`: `type`=`CHECK_IN`/`CHECK_OUT`, `photo`, `notes?`) |
+| GET | `/api/attendances/:id/photo` | pemilik / HRD | Foto bukti absen (tidak di-cache publik) |
 | GET | `/api/attendances/today` | login | Status absen hari ini |
 | GET | `/api/attendances/me` | login | Riwayat absen sendiri (`from`, `to`, `type`, `page`, `limit`) |
 | GET | `/api/attendances` | HRD | Monitoring semua absensi (`from`, `to`, `employeeId`, `type`, paginasi) |
@@ -126,7 +130,7 @@ Dokumentasi API (Swagger): **http://localhost:3000/api/docs**
 | PATCH | `/api/employees/:id` | HRD | Ubah data, status aktif, role, atau reset password |
 | DELETE | `/api/employees/:id` | HRD | Hapus karyawan, akun, dan riwayat absensinya |
 
-Semua endpoint yang butuh login memakai header `Authorization: Bearer <token>`.
+Browser memakai cookie sesi (httpOnly, `SameSite=Lax`). Request yang mengubah data (POST/PATCH/DELETE) wajib membawa header `Origin` yang terdaftar di `CORS_ORIGIN`. Client non-browser (mis. Postman) bisa memakai header `Authorization: Bearer <token>` dari respons login.
 
 ## Fitur frontend
 
@@ -140,6 +144,55 @@ Semua endpoint yang butuh login memakai header `Authorization: Bearer <token>`.
   - **Monitoring Absensi**: hanya bisa dilihat, dengan filter rentang tanggal, karyawan, dan jenis.
 - Komponen custom (`frontend/src/components`): `Button`, `TextField`/`SelectField`/`TextAreaField`/`Switch`, `Modal`/`ConfirmDialog`, `DataTable`, `Pagination`, `StatCard`, `Badge`, `Avatar`, `LiveClock`, `PhotoCapture`, `PhotoThumb`, `Toast`, `ProtectedRoute`, `Layout`.
 - Tampilan responsif, termasuk sidebar yang bisa dibuka-tutup di mobile.
+
+## Hak akses
+
+| Hak akses | Akun karyawan | Akun Admin HRD | Akun Super Admin | Akun sendiri |
+|-----------|---------------|----------------|------------------|--------------|
+| **Super Admin** (hanya 1 akun) | tambah, ubah, hapus | tambah, ubah, hapus | – (dirinya sendiri) | ubah data saja |
+| **Admin HRD** | tambah, ubah, hapus | lihat saja | lihat saja | ubah data saja |
+| **Karyawan** | – | – | – | profil & ganti password |
+
+- "Ubah data saja" berarti nama, kontak, jabatan, dan password boleh diubah. Akun sendiri **tidak bisa** dihapus, dinonaktifkan, atau diubah hak aksesnya, supaya tidak ada yang terkunci dari sistem.
+- Admin HRD hanya bisa memberikan hak akses Karyawan. Hanya Super Admin yang bisa menjadikan seseorang Admin HRD.
+- **Super Admin hanya satu akun.** Akun ini dibuat otomatis dari `SEED_ADMIN_EMAIL`, dan hak akses Super Admin tidak bisa dipilih saat menambah atau mengubah akun mana pun. Super Admin juga tidak bisa menghapus, menonaktifkan, atau menurunkan dirinya sendiri, jadi jumlahnya selalu tepat satu.
+- Alasannya: sesama Admin tidak boleh saling menghapus atau menonaktifkan. Kalau satu akun Admin diretas atau disalahgunakan, akun itu tidak bisa mengunci rekan HRD lainnya.
+- Aturan ini didefinisikan sekali di [`libs/common/src/access.ts`](backend/libs/common/src/access.ts) dan diperiksa di gateway, di Better Auth, serta di tampilan (tombol yang tidak diizinkan tidak muncul).
+
+## Identitas visual Dexa Group
+
+- Warna mengikuti dexagroup.com: merah Dexa `#e30613` / `#c8102e` (tombol, link, status aktif), merah tua `#a52823`, aksen oranye `#f7941d`, dan sidebar arang `#262628`. Semua token ada di bagian atas `frontend/src/styles.css`.
+- Logo resmi (wordmark putih) di `frontend/public/brand/`, dipakai lewat komponen `BrandLogo`. Favicon memakai gradasi merah yang sama.
+- Font **Open Sans** di-host sendiri (`@fontsource-variable/open-sans`), tanpa request ke Google Fonts.
+
+## Aksesibilitas & kemudahan pakai (WCAG 2.2 AA)
+
+Diuji otomatis dengan **axe-core**: 0 pelanggaran WCAG 2.2 AA di halaman login, dashboard, data karyawan, form, monitoring, absen, riwayat, dan tampilan mobile.
+
+- Kontras warna teks minimal 4.5:1, dan fokus keyboard selalu terlihat (`:focus-visible`).
+- Tautan "Lewati ke konten utama", landmark (`header`/`nav`/`main`), judul tab per halaman, dan fokus dipindah ke konten saat berpindah halaman.
+- Form: label yang jelas, penanda *(opsional)*, pesan error dibacakan pembaca layar (`role="alert"`, `aria-describedby`), fokus otomatis ke field pertama yang salah, dan checklist syarat password.
+- Dialog: fokus terkunci di dalam dialog, tombol Esc untuk menutup, dan fokus kembali ke tombol asal. Konfirmasi hapus memakai `alertdialog` dengan tombol **Batal** sebagai pilihan pertama.
+- Tabel memiliki `caption` dan header `scope="col"`. Notifikasi memakai *live region*.
+- Mendukung `prefers-reduced-motion`, mode kontras tinggi Windows (`forced-colors`), dan target sentuh minimal 44px.
+- Langkah absen ditampilkan berurutan (1 foto → 2 catatan → 3 kirim). Bahasa yang dipakai sederhana dan konsisten.
+
+## Keamanan
+
+| Area | Penerapan |
+|------|-----------|
+| Sesi | Cookie `httpOnly` + `SameSite=Lax` (`Secure` di production), sehingga token tidak bisa dicuri lewat JavaScript. Sesi berakhir otomatis setelah 8 jam, dan frontend logout otomatis setelah 30 menit tidak aktif. |
+| Password | Minimal 8 karakter dengan huruf besar, huruf kecil, dan angka. Aturan ini diperiksa di frontend, gateway, dan hook Better Auth. Reset password oleh HRD mencabut semua sesi karyawan tersebut. |
+| Brute force | Login dan ganti password dibatasi 5×/menit per IP (Better Auth). API dibatasi 120 request/menit dan absen 10×/menit (`@nestjs/throttler`). |
+| CSRF | Request cookie yang mengubah data wajib membawa `Origin`/`Referer` yang terdaftar. Selain itu dilindungi `SameSite=Lax`. |
+| Upload | Hanya JPG/PNG/WEBP ≤ 5 MB. Isi file dicek dengan *magic bytes*, dan ekstensi ditentukan server. Nama file memakai UUID acak, dan ada proteksi *path traversal*. |
+| Data pribadi | Foto absen hanya bisa diakses pemilik dan HRD (`Cache-Control: private`). Saat karyawan dihapus, fotonya ikut dihapus (prinsip minimisasi data UU PDP No. 27/2022). |
+| Header HTTP | `helmet` (CSP, HSTS, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, CORP). `x-powered-by` dimatikan, dan frontend production memakai CSP ketat. Contoh Nginx ada di [`deploy/nginx.conf.example`](deploy/nginx.conf.example). |
+| Otorisasi | Setiap request diverifikasi ke Better Auth. Karyawan nonaktif ditolak walaupun sesinya masih ada. Role diperiksa oleh `RolesGuard`, dan hierarki Super Admin / Admin / Karyawan ditegakkan di gateway dan Better Auth. Fitur *impersonate* dimatikan. |
+| Error & log | Error 5xx tidak membocorkan detail internal. Aksi penting (tambah/ubah/hapus karyawan, absen) dicatat sebagai *audit log* JSON. |
+| Konfigurasi | Service menolak start jika `BETTER_AUTH_SECRET` < 32 karakter atau masih contoh. Di production, password admin default dan `CORS_ORIGIN` non-HTTPS juga ditolak. Swagger mati di production, dan source map tidak dipublikasikan. |
+
+**Checklist deploy production:** set `NODE_ENV=production`, isi `BETTER_AUTH_SECRET` acak, ganti `SEED_ADMIN_PASSWORD`, pakai HTTPS untuk `BETTER_AUTH_URL`/`CORS_ORIGIN`, lalu sajikan frontend dan `/api` dari satu domain di belakang Nginx (lihat contoh). Kalau proxy-nya bukan di mesin yang sama, sesuaikan `TRUST_PROXY`.
 
 ## Struktur folder
 
@@ -157,5 +210,7 @@ frontend/
   src/components/        # komponen custom
   src/pages/             # Login, employee/*, admin/*, Profile
   src/context/           # AuthContext (sesi Better Auth + profil)
-  src/lib/               # auth-client, api (axios), format waktu, tipe
+  src/lib/               # auth-client, api (axios), aturan password, format waktu, tipe
+  public/brand/          # logo Dexa Group
+deploy/nginx.conf.example  # contoh reverse proxy HTTPS + security headers
 ```

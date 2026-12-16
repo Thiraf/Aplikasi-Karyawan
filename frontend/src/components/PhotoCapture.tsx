@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Button } from './Button';
 import { Icon } from './Icon';
 import { formatDate, formatTime } from '../lib/format';
@@ -26,6 +26,8 @@ export function PhotoCapture({ value, onChange, watermark, disabled }: Props) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const uid = useId();
+  const panelId = `${uid}-panel`;
 
   const stopCamera = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop());
@@ -86,10 +88,10 @@ export function PhotoCapture({ value, onChange, watermark, disabled }: Props) {
     ctx.fillRect(0, canvas.height - bar, canvas.width, bar);
     ctx.fillStyle = '#fff';
     const fs = Math.round(bar * 0.32);
-    ctx.font = `600 ${fs}px "Plus Jakarta Sans", sans-serif`;
+    ctx.font = `600 ${fs}px "Open Sans Variable", sans-serif`;
     ctx.fillText(`${formatDate(now)} • ${formatTime(now, true)} WIB`, fs, canvas.height - bar + fs * 1.25);
-    ctx.font = `400 ${Math.round(fs * 0.85)}px "Plus Jakarta Sans", sans-serif`;
-    ctx.fillText(`WFH${watermark ? ` • ${watermark}` : ''}`, fs, canvas.height - bar + fs * 2.45);
+    ctx.font = `400 ${Math.round(fs * 0.85)}px "Open Sans Variable", sans-serif`;
+    ctx.fillText(`WFH · Dexa Group${watermark ? ` • ${watermark}` : ''}`, fs, canvas.height - bar + fs * 2.45);
 
     canvas.toBlob(
       (blob) => {
@@ -118,29 +120,38 @@ export function PhotoCapture({ value, onChange, watermark, disabled }: Props) {
 
   return (
     <div className="photo-capture">
-      <div className="segmented" role="tablist">
-        <button type="button" role="tab" aria-selected={mode === 'camera'} className={mode === 'camera' ? 'active' : ''} onClick={() => switchMode('camera')} disabled={disabled}>
+      <div className="segmented" role="tablist" aria-label="Cara mengambil foto bukti">
+        <button type="button" role="tab" id={`${uid}-tab-camera`} aria-controls={panelId} aria-selected={mode === 'camera'} className={mode === 'camera' ? 'active' : ''} onClick={() => switchMode('camera')} disabled={disabled}>
           <Icon name="camera" size={16} /> Kamera
         </button>
-        <button type="button" role="tab" aria-selected={mode === 'upload'} className={mode === 'upload' ? 'active' : ''} onClick={() => switchMode('upload')} disabled={disabled}>
+        <button type="button" role="tab" id={`${uid}-tab-upload`} aria-controls={panelId} aria-selected={mode === 'upload'} className={mode === 'upload' ? 'active' : ''} onClick={() => switchMode('upload')} disabled={disabled}>
           <Icon name="upload" size={16} /> Unggah File
         </button>
       </div>
 
-      <div className="photo-stage">
+      <div className="photo-stage" id={panelId} role="tabpanel" aria-labelledby={`${uid}-tab-${mode}`}>
         {preview ? (
-          <img src={preview} alt="Pratinjau foto bukti" className="photo-preview" />
+          <img src={preview} alt="Pratinjau foto bukti yang akan dikirim" className="photo-preview" />
         ) : streaming ? (
-          <video ref={videoRef} className="photo-video" playsInline muted />
+          <video ref={videoRef} className="photo-video" playsInline muted aria-label="Pratinjau kamera langsung" />
         ) : mode === 'camera' ? (
           <div className="photo-placeholder">
             <Icon name="camera" size={36} />
-            <p>Ambil swafoto di tempat kerja Anda sebagai bukti WFH</p>
+            <p>Ambil swafoto di tempat kerja Anda sebagai bukti WFH.<br /><span className="muted small">Browser akan meminta izin akses kamera.</span></p>
             <Button type="button" variant="secondary" icon="camera" onClick={startCamera} disabled={disabled}>Aktifkan Kamera</Button>
           </div>
         ) : (
           <div
             className="photo-placeholder dropzone"
+            role="button"
+            tabIndex={disabled ? -1 : 0}
+            aria-label="Pilih file foto dari perangkat"
+            onKeyDown={(e) => {
+              if (!disabled && (e.key === 'Enter' || e.key === ' ')) {
+                e.preventDefault();
+                fileRef.current?.click();
+              }
+            }}
             onClick={() => !disabled && fileRef.current?.click()}
             onDragOver={(e) => e.preventDefault()}
             onDrop={(e) => {
@@ -149,14 +160,14 @@ export function PhotoCapture({ value, onChange, watermark, disabled }: Props) {
             }}
           >
             <Icon name="image" size={36} />
-            <p>Klik atau seret foto ke sini</p>
+            <p>Klik, tekan Enter, atau seret foto ke sini</p>
             <span className="muted">JPG, PNG, WEBP • maks. {MAX_MB} MB</span>
           </div>
         )}
       </div>
-      <input ref={fileRef} type="file" accept={ACCEPT.join(',')} hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
+      <input ref={fileRef} type="file" accept={ACCEPT.join(',')} hidden aria-hidden="true" tabIndex={-1} onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
 
-      {error && <p className="field-msg error">{error}</p>}
+      {error && <p className="field-msg error" role="alert">{error}</p>}
 
       <div className="photo-actions">
         {preview ? (

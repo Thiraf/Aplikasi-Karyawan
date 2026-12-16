@@ -5,11 +5,12 @@ import {
   AUTH_PATTERNS, AUTH_SERVICE, AuthUser, EMPLOYEE_PATTERNS, EMPLOYEE_SERVICE, EmployeeDto, Role, SessionUser, sendRpc,
 } from '@app/common';
 import { IS_PUBLIC_KEY, ROLES_KEY } from './decorators';
+import { extractCredentials } from './security';
 
 /**
- * Guard global: setiap request (kecuali @Public) wajib membawa token sesi Better Auth
- * (Authorization: Bearer <token>). Sesi diverifikasi auth-service, lalu dicocokkan
- * dengan data karyawan di employee-service.
+ * Guard global: setiap request (kecuali @Public) wajib membawa sesi Better Auth,
+ * baik lewat cookie httpOnly (browser) maupun header Authorization: Bearer (klien API).
+ * Sesi diverifikasi auth-service, lalu dicocokkan dengan data karyawan di employee-service.
  */
 @Injectable()
 export class SessionAuthGuard implements CanActivate {
@@ -24,17 +25,17 @@ export class SessionAuthGuard implements CanActivate {
     if (isPublic) return true;
 
     const req = ctx.switchToHttp().getRequest();
-    const [scheme, token] = (req.headers.authorization ?? '').split(' ');
-    if (scheme !== 'Bearer' || !token) throw new UnauthorizedException('Silakan login terlebih dahulu');
+    const credentials = extractCredentials(req);
+    if (!credentials) throw new UnauthorizedException('Silakan login terlebih dahulu');
 
-    const session = await sendRpc<SessionUser>(this.authClient, AUTH_PATTERNS.VERIFY_SESSION, { token });
+    const session = await sendRpc<SessionUser>(this.authClient, AUTH_PATTERNS.VERIFY_SESSION, { credentials });
     const employee = await sendRpc<EmployeeDto | null>(this.employeeClient, EMPLOYEE_PATTERNS.FIND_BY_USER, {
       userId: session.userId,
     });
     if (!employee) throw new UnauthorizedException('Akun ini belum terdaftar sebagai karyawan');
     if (!employee.isActive) throw new UnauthorizedException('Akun Anda dinonaktifkan. Silakan hubungi HRD');
 
-    const user: AuthUser = { ...session, employeeId: employee.id, token };
+    const user: AuthUser = { ...session, employeeId: employee.id, credentials };
     req.user = user;
     return true;
   }

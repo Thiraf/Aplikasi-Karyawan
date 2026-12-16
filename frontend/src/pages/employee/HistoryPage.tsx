@@ -10,10 +10,12 @@ import { useToast } from '../../components/Toast';
 import { api, errorMessage } from '../../lib/api';
 import { ATTENDANCE_LABEL, formatDate, formatTime, todayISO } from '../../lib/format';
 import type { Attendance, Paginated } from '../../lib/types';
+import { useDocumentTitle } from '../../lib/useDocumentTitle';
 
 const LIMIT = 10;
 
 export function HistoryPage() {
+  useDocumentTitle('Riwayat Absensi');
   const toast = useToast();
   const [filters, setFilters] = useState({ from: todayISO(-30), to: todayISO(), type: '' });
   const [page, setPage] = useState(1);
@@ -45,14 +47,14 @@ export function HistoryPage() {
     { key: 'type', header: 'Jenis', render: (a) => <Badge tone={a.type === 'CHECK_IN' ? 'success' : 'info'}>{ATTENDANCE_LABEL[a.type]}</Badge> },
     { key: 'time', header: 'Jam', render: (a) => <span className="mono">{formatTime(a.attendedAt, true)} WIB</span> },
     { key: 'notes', header: 'Catatan', render: (a) => a.notes || <span className="muted">—</span> },
-    { key: 'photo', header: 'Foto', align: 'center', width: '80px', render: (a) => <PhotoThumb src={a.photoUrl} caption={`${ATTENDANCE_LABEL[a.type]} • ${formatDate(a.attendanceDate)}`} /> },
+    { key: 'photo', header: 'Foto', align: 'center', width: '80px', render: (a) => <PhotoThumb src={a.photoUrl} caption={`Foto ${ATTENDANCE_LABEL[a.type].toLowerCase()} ${formatDate(a.attendanceDate)}`} /> },
   ];
 
   return (
     <>
       <PageHeader title="Riwayat Absensi" subtitle="Daftar check-in dan check-out WFH Anda." />
       <div className="card">
-        <div className="filters">
+        <div className="filters" role="search" aria-label="Filter riwayat absensi">
           <TextField label="Dari tanggal" type="date" value={filters.from} max={filters.to || undefined} onChange={(e) => update('from', e.target.value)} />
           <TextField label="Sampai tanggal" type="date" value={filters.to} min={filters.from || undefined} onChange={(e) => update('to', e.target.value)} />
           <SelectField label="Jenis" value={filters.type} onChange={(e) => update('type', e.target.value)}>
@@ -62,7 +64,7 @@ export function HistoryPage() {
           </SelectField>
           <Button variant="ghost" onClick={() => { setPage(1); setFilters({ from: '', to: '', type: '' }); }}>Reset</Button>
         </div>
-        <DataTable columns={columns} rows={result?.data ?? []} rowKey={(a) => a.id} loading={loading} emptyTitle="Belum ada riwayat absensi" emptyText="Coba ubah rentang tanggal." />
+        <DataTable caption="Riwayat absensi WFH Anda" columns={columns} rows={result?.data ?? []} rowKey={(a) => a.id} loading={loading} emptyTitle="Belum ada riwayat absensi" emptyText="Coba ubah rentang tanggal." />
         {result && <Pagination {...result.meta} onChange={setPage} />}
       </div>
     </>

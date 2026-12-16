@@ -11,22 +11,26 @@ import { useToast } from '../../components/Toast';
 import { useAuth } from '../../context/AuthContext';
 import { api, errorMessage } from '../../lib/api';
 import { formatTime } from '../../lib/format';
+import { useDocumentTitle } from '../../lib/useDocumentTitle';
 import type { Attendance, AttendanceType, TodayStatus } from '../../lib/types';
 
 function StatusTile({ label, record }: { label: string; record: Attendance | null }) {
   return (
-    <div className={`status-tile ${record ? 'done' : ''}`}>
+    <div className={`status-tile ${record ? 'done' : ''}`} role="group" aria-label={`${label}: ${record ? `tercatat pukul ${formatTime(record.attendedAt)} WIB` : 'belum absen'}`}>
       <div>
         <p className="status-label">{label}</p>
-        <p className="status-time">{record ? formatTime(record.attendedAt) : '--:--'}</p>
-        <p className="status-note">{record ? (record.notes || 'Tercatat') : 'Belum absen'}</p>
+        <p className="status-time">{record ? formatTime(record.attendedAt) : <span aria-label="belum ada">--:--</span>}</p>
+        <p className="status-note">
+          {record ? <><Icon name="check" size={14} /> {record.notes || 'Tercatat'}</> : 'Belum absen'}
+        </p>
       </div>
-      {record && <PhotoThumb src={record.photoUrl} caption={`${label} • ${formatTime(record.attendedAt)} WIB`} />}
+      {record && <PhotoThumb src={record.photoUrl} caption={`Foto ${label.toLowerCase()} pukul ${formatTime(record.attendedAt)} WIB`} />}
     </div>
   );
 }
 
 export function AttendancePage() {
+  useDocumentTitle('Absen Hari Ini');
   const { user } = useAuth();
   const toast = useToast();
   const [today, setToday] = useState<TodayStatus | null>(null);
@@ -88,7 +92,7 @@ export function AttendancePage() {
             <LiveClock />
           </div>
           <div className="card">
-            <h3 className="card-title">Status Hari Ini</h3>
+            <h2 className="card-title">Status Hari Ini</h2>
             <div className="status-tiles">
               <StatusTile label="Check-in" record={today?.checkIn ?? null} />
               <StatusTile label="Check-out" record={today?.checkOut ?? null} />
@@ -98,27 +102,32 @@ export function AttendancePage() {
 
         <div className="card">
           {nextType ? (
-            <form onSubmit={onSubmit} className="stack">
+            <form onSubmit={onSubmit} className="stack" aria-labelledby="attendance-form-title" noValidate>
               <div>
-                <h3 className="card-title">{nextType === 'CHECK_IN' ? 'Check-in WFH' : 'Check-out WFH'}</h3>
+                <h2 id="attendance-form-title" className="card-title">{nextType === 'CHECK_IN' ? 'Check-in WFH' : 'Check-out WFH'}</h2>
                 <p className="muted">
                   {nextType === 'CHECK_IN'
                     ? 'Ambil foto sebagai bukti Anda mulai bekerja dari rumah.'
                     : 'Ambil foto sebagai bukti Anda selesai bekerja hari ini.'}
                 </p>
               </div>
+              <ol className="steps" aria-label="Langkah absen">
+                <li className={photo ? 'done' : 'current'}><span>1</span> Ambil / unggah foto</li>
+                <li className={photo ? 'current' : ''}><span>2</span> Tulis catatan (opsional)</li>
+                <li><span>3</span> Kirim absen</li>
+              </ol>
               <PhotoCapture value={photo} onChange={setPhoto} watermark={user!.fullName} disabled={submitting} />
               <TextAreaField
-                label="Catatan (opsional)"
+                label="Catatan"
                 placeholder={nextType === 'CHECK_IN' ? 'Contoh: Rencana kerja hari ini...' : 'Contoh: Ringkasan pekerjaan hari ini...'}
                 maxLength={255}
                 rows={3}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                hint={`${notes.length}/255`}
+                hint={`${notes.length}/255 karakter`}
               />
-              {error && <div className="alert alert-error"><Icon name="alert" size={18} /> {error}</div>}
-              <Button type="submit" size="lg" block loading={submitting} disabled={!photo} icon={nextType === 'CHECK_IN' ? 'login' : 'logout'}>
+              {error && <div className="alert alert-error" role="alert"><Icon name="alert" size={18} /> {error}</div>}
+              <Button type="submit" size="lg" block loading={submitting} loadingLabel="Mengirim absen…" icon={nextType === 'CHECK_IN' ? 'login' : 'logout'}>
                 {nextType === 'CHECK_IN' ? 'Check-in Sekarang' : 'Check-out Sekarang'}
               </Button>
               <p className="muted small center">Tanggal &amp; jam absen dicatat otomatis oleh server.</p>
@@ -126,7 +135,7 @@ export function AttendancePage() {
           ) : (
             <div className="done-state">
               <span className="done-icon"><Icon name="check" size={32} /></span>
-              <h3>Absensi hari ini lengkap</h3>
+              <h2>Absensi hari ini lengkap</h2>
               <p className="muted">Terima kasih! Anda sudah check-in dan check-out hari ini. Sampai jumpa besok.</p>
             </div>
           )}

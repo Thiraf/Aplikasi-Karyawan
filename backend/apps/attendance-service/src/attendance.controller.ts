@@ -17,6 +17,16 @@ export class AttendanceController {
     return this.attendances.findAll(query ?? {});
   }
 
+  @MessagePattern(ATTENDANCE_PATTERNS.FIND_ONE)
+  findOne(@Payload() data: { id: number }) {
+    return this.attendances.findOne(data.id);
+  }
+
+  @MessagePattern(ATTENDANCE_PATTERNS.PHOTOS_BY_EMPLOYEE)
+  photosByEmployee(@Payload() data: { employeeId: number }) {
+    return this.attendances.photosByEmployee(data.employeeId);
+  }
+
   @MessagePattern(ATTENDANCE_PATTERNS.TODAY)
   today(@Payload() data: { employeeId: number }) {
     return this.attendances.today(data.employeeId);

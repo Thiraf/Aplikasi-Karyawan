@@ -4,10 +4,11 @@ import { MulterModule } from '@nestjs/platform-express';
 import { randomUUID } from 'crypto';
 import { mkdirSync } from 'fs';
 import { diskStorage } from 'multer';
-import { extname, join } from 'path';
+import { join } from 'path';
 import { AttendancesController } from './attendances.controller';
 
-const ALLOWED_MIME = ['image/jpeg', 'image/png', 'image/webp'];
+/** Tipe yang diizinkan beserta ekstensi file (ekstensi TIDAK diambil dari nama file client). */
+const ALLOWED: Record<string, string> = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp' };
 
 @Module({
   imports: [
@@ -24,11 +25,11 @@ const ALLOWED_MIME = ['image/jpeg', 'image/png', 'image/webp'];
               mkdirSync(dir, { recursive: true });
               cb(null, dir);
             },
-            filename: (_req, file, cb) => cb(null, `${randomUUID()}${extname(file.originalname).toLowerCase() || '.jpg'}`),
+            filename: (_req, file, cb) => cb(null, `${randomUUID()}${ALLOWED[file.mimetype]}`),
           }),
-          limits: { fileSize: maxMb * 1024 * 1024, files: 1 },
+          limits: { fileSize: maxMb * 1024 * 1024, files: 1, fields: 5, fieldSize: 1024 },
           fileFilter: (_req, file, cb) => {
-            if (ALLOWED_MIME.includes(file.mimetype)) return cb(null, true);
+            if (ALLOWED[file.mimetype]) return cb(null, true);
             cb(new BadRequestException('Foto harus berformat JPG, PNG, atau WEBP'), false);
           },
         };

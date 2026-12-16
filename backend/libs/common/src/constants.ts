@@ -13,7 +13,7 @@ export const AUTH_PATTERNS = {
   CREATE_USER: 'auth.create_user',
   UPDATE_USER: 'auth.update_user',
   REMOVE_USER: 'auth.remove_user',
-  ENSURE_ADMIN: 'auth.ensure_admin',
+  ENSURE_SUPER_ADMIN: 'auth.ensure_super_admin',
 } as const;
 
 export const EMPLOYEE_PATTERNS = {
@@ -30,6 +30,8 @@ export const EMPLOYEE_PATTERNS = {
 
 export const ATTENDANCE_PATTERNS = {
   CREATE: 'attendance.create',
+  FIND_ONE: 'attendance.find_one',
+  PHOTOS_BY_EMPLOYEE: 'attendance.photos_by_employee',
   FIND_ALL: 'attendance.find_all',
   TODAY: 'attendance.today',
   STATS: 'attendance.stats',

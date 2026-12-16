@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Avatar } from '../../components/Avatar';
 import { Badge } from '../../components/Badge';
+import { Icon } from '../../components/Icon';
+import { RoleBadge } from '../../components/RoleBadge';
 import { Button } from '../../components/Button';
 import { DataTable, type Column } from '../../components/DataTable';
 import { SelectField, TextField } from '../../components/FormField';
@@ -9,13 +11,16 @@ import { PageHeader } from '../../components/PageHeader';
 import { Pagination } from '../../components/Pagination';
 import { useToast } from '../../components/Toast';
 import { useAuth } from '../../context/AuthContext';
+import { canManageRole } from '../../lib/access';
 import { api, errorMessage } from '../../lib/api';
 import type { Employee, Paginated } from '../../lib/types';
+import { useDocumentTitle } from '../../lib/useDocumentTitle';
 import { EmployeeFormModal } from './EmployeeFormModal';
 
 const LIMIT = 10;
 
 export function EmployeesPage() {
+  useDocumentTitle('Data Karyawan');
   const { user } = useAuth();
   const toast = useToast();
   const [search, setSearch] = useState('');
@@ -91,15 +96,24 @@ export function EmployeesPage() {
     { key: 'dept', header: 'Departemen / Jabatan', render: (e) => (
       <div className="two-line"><span>{e.department || '—'}</span><span className="muted">{e.position || '—'}</span></div>
     ) },
-    { key: 'role', header: 'Akses', render: (e) => <Badge tone={e.role === 'ADMIN' ? 'accent' : 'neutral'}>{e.role === 'ADMIN' ? 'Admin HRD' : 'Karyawan'}</Badge> },
+    { key: 'role', header: 'Akses', render: (e) => <RoleBadge role={e.role} /> },
     { key: 'status', header: 'Status', render: (e) => <Badge tone={e.isActive ? 'success' : 'danger'}>{e.isActive ? 'Aktif' : 'Nonaktif'}</Badge> },
     {
-      key: 'actions', header: '', align: 'right', width: '170px', render: (e) => (
-        <div className="row-actions">
-          <Button size="sm" variant="secondary" icon="edit" onClick={() => openEdit(e)}>Ubah</Button>
-          <Button size="sm" variant="ghost" icon="trash" className="text-danger" onClick={() => setDeleting(e)} disabled={e.id === user!.id} title={e.id === user!.id ? 'Tidak dapat menghapus akun sendiri' : 'Hapus'} aria-label="Hapus" />
-        </div>
-      ),
+      key: 'actions', header: 'Aksi', srOnlyHeader: true, align: 'right', width: '170px', render: (e) => {
+        const isSelf = e.id === user!.id;
+        // akun sendiri: hanya ubah data. Akun lain: sesuai hierarki (Admin tidak bisa mengelola Admin/Super Admin)
+        if (!isSelf && !canManageRole(user!.role, e.role)) {
+          return <span className="row-locked"><Icon name="shield" size={14} /> Dikelola Super Admin</span>;
+        }
+        return (
+          <div className="row-actions">
+            <Button size="sm" variant="secondary" icon="edit" onClick={() => openEdit(e)} aria-label={`Ubah data ${e.fullName}`}>Ubah</Button>
+            {isSelf
+              ? <span className="sr-only">Akun Anda sendiri tidak dapat dihapus</span>
+              : <Button size="sm" variant="ghost" icon="trash" className="text-danger" onClick={() => setDeleting(e)} title={`Hapus ${e.fullName}`} aria-label={`Hapus ${e.fullName}`} />}
+          </div>
+        );
+      },
     },
   ];
 
@@ -110,8 +124,14 @@ export function EmployeesPage() {
         subtitle="Kelola data master karyawan dan akun login mereka."
         actions={<Button icon="plus" onClick={openCreate}>Tambah Karyawan</Button>}
       />
+      {user!.role === 'ADMIN' && (
+        <div className="alert alert-info page-note">
+          <Icon name="info" size={18} />
+          <span>Sebagai <strong>Admin HRD</strong>, Anda dapat mengelola akun karyawan. Akun Admin HRD lain dan Super Admin hanya dapat diubah atau dihapus oleh Super Admin.</span>
+        </div>
+      )}
       <div className="card">
-        <div className="filters">
+        <div className="filters" role="search" aria-label="Cari dan filter karyawan">
           <div className="search-field">
             <TextField label="Cari" type="search" placeholder="Nama, email, NIK, atau departemen" value={search} onChange={(e) => setSearch(e.target.value)} />
           </div>
@@ -121,7 +141,7 @@ export function EmployeesPage() {
             <option value="false">Nonaktif</option>
           </SelectField>
         </div>
-        <DataTable columns={columns} rows={result?.data ?? []} rowKey={(e) => e.id} loading={loading} emptyTitle="Karyawan tidak ditemukan" emptyText={debounced ? 'Coba kata kunci lain.' : 'Tambahkan karyawan pertama Anda.'} />
+        <DataTable caption="Daftar karyawan" columns={columns} rows={result?.data ?? []} rowKey={(e) => e.id} loading={loading} emptyTitle="Karyawan tidak ditemukan" emptyText={debounced ? 'Coba kata kunci lain.' : 'Tambahkan karyawan pertama Anda.'} />
         {result && <Pagination {...result.meta} onChange={setPage} />}
       </div>
 
