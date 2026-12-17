@@ -65,6 +65,23 @@ Akun ini dibuat otomatis saat aplikasi pertama kali dijalankan. Akun Admin HRD d
 - **Data Karyawan**: tambah, ubah, hapus, aktifkan/nonaktifkan karyawan, beserta akun login-nya.
 - **Monitoring Absensi**: lihat semua absensi beserta fotonya, dengan filter tanggal, hak akses, dan jenis. Data tidak bisa diubah.
 
+## Arsitektur & database
+
+Backend terdiri dari 4 microservice NestJS. Frontend hanya berkomunikasi dengan API Gateway, dan service lain dipanggil oleh gateway lewat TCP. Setiap service hanya mengelola tabelnya sendiri.
+
+| Service | Tugas | Tabel |
+|---------|-------|-------|
+| **api-gateway** (:3000) | Pintu masuk API: validasi, cek login & hak akses, upload foto | – |
+| **auth-service** (:3001) | Login, sesi, dan akun (Better Auth) | `auth_users`, `auth_sessions`, `auth_accounts`, `auth_verifications` |
+| **employee-service** (:3002) | Data master karyawan | `employees` |
+| **attendance-service** (:3003) | Absensi dan aturannya | `attendances` |
+
+```
+auth_users 1──1 employees 1──N attendances
+```
+
+Struktur lengkap ada di [`backend/database/schema.sql`](backend/database/schema.sql). Relasinya dijaga dengan foreign key, dan *unique index* membatasi absensi menjadi satu check-in dan satu check-out per hari.
+
 ## Hak akses
 
 | Hak akses | Bisa mengelola |
