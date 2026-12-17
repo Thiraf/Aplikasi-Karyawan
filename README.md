@@ -75,7 +75,9 @@ DDL lengkap ada di [`backend/database/schema.sql`](backend/database/schema.sql).
 ### 1. Database
 Pastikan MySQL **sudah menyala** sebelum menjalankan aplikasi. Pilih salah satu:
 - MySQL lokal (mis. XAMPP: klik **Start** pada MySQL di XAMPP Control Panel), atau
-- `docker compose up -d` (MySQL 8, password root `root`, jadi isi `DB_PASSWORD=root` di `backend/.env`).
+- `docker compose up -d` (MySQL 8, password root `root`, jadi isi `DB_PASSWORD=root` di `backend/.env`). Matikan MySQL XAMPP dulu karena keduanya memakai port 3306. Saat pertama kali dibuat, container butuh ±30 detik sampai siap.
+
+MySQL 8 memakai metode login `caching_sha2_password`. Untuk koneksi ke `localhost` (termasuk Docker), aplikasi otomatis mengizinkan pengambilan kunci publik server (`allowPublicKeyRetrieval`). Ini aman karena koneksinya tidak melewati jaringan. Untuk server database jarak jauh, opsi ini mati kecuali `DB_ALLOW_PUBLIC_KEY_RETRIEVAL=true`.
 
 ### 2. Jalankan (cukup dari folder root)
 Jalankan **satu per baris** (Windows PowerShell 5.1 tidak mendukung `&&`):

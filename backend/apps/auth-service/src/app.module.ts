@@ -1,6 +1,7 @@
 import { Inject, Module, OnApplicationShutdown } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { Pool, createPool } from 'mysql2/promise';
+import { allowPublicKeyRetrieval } from '@app/common';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { createBetterAuth } from './better-auth.config';
@@ -24,6 +25,11 @@ const MYSQL_POOL = 'MYSQL_POOL';
           database: config.get('DB_DATABASE', 'dexa_wfh'),
           timezone: 'Z', // simpan & baca DATETIME sebagai UTC
           connectionLimit: 10,
+          // MySQL 8 (caching_sha2_password): lihat penjelasan di libs/common/src/database.ts
+          allowPublicKeyRetrieval: allowPublicKeyRetrieval(
+            config.get('DB_HOST', 'localhost'),
+            config.get('DB_ALLOW_PUBLIC_KEY_RETRIEVAL'),
+          ),
         }),
     },
     {
