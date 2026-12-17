@@ -4,3 +4,5 @@ uploads
 .env
 *.log
 *.tsbuildinfo
+# dokumen panduan (PDF & screenshot) hanya disimpan lokal
+/docs/
