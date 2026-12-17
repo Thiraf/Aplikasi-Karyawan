@@ -36,7 +36,7 @@ Jawaban technical test **Fullstack Developer**. Aplikasi ini punya dua bagian:
 |---------|----------------|---------------------|
 | **api-gateway** | Satu-satunya pintu HTTP untuk client. Validasi input, autentikasi (`SessionAuthGuard`), otorisasi role (`RolesGuard`), upload foto (multer), orkestrasi lintas service | – |
 | **auth-service** | Host Better Auth. HTTP internal untuk endpoint Better Auth (login, logout, sesi, ganti password), TCP untuk verifikasi sesi dan manajemen akun oleh service lain | `auth_users`, `auth_sessions`, `auth_accounts`, `auth_verifications` |
-| **employee-service** | Data master karyawan dan seeding admin HRD default | `employees` |
+| **employee-service** | Data master karyawan dan seeding akun Super Admin default | `employees` |
 | **attendance-service** | Pencatatan absensi dan aturan bisnisnya, riwayat, statistik harian | `attendances` |
 
 Beberapa keputusan desain:
@@ -48,7 +48,7 @@ Beberapa keputusan desain:
   - Operasi admin (buat/ubah/hapus user, reset password) dijalankan dengan token sesi milik HRD yang meminta, sehingga hak aksesnya tetap diperiksa oleh Better Auth.
   - Endpoint plugin admin (`/api/auth/admin/*`) tidak dibuka ke publik. Hierarki role juga ditegakkan di dalam Better Auth (hook `enforceRoleHierarchy`), jadi aturannya tidak bisa dilewati walaupun auth-service dipanggil langsung.
 - **Orkestrasi lintas service (saga sederhana)**: membuat karyawan berarti membuat akun di Better Auth, lalu membuat profil di employee-service. Kalau langkah kedua gagal, akun yang sudah dibuat dihapus lagi (kompensasi).
-- **API composition**: daftar absensi untuk HRD digabungkan dengan data karyawan di gateway, sehingga attendance-service tidak perlu membaca tabel milik service lain.
+- **API composition**: daftar absensi untuk HRD digabungkan dengan data karyawan di gateway, sehingga attendance-service tidak perlu membaca tabel milik service lain. Begitu juga filter hak akses di Monitoring: gateway mengambil ID karyawan per hak akses dari employee-service, lalu meminta absensinya ke attendance-service.
 - Foto disimpan di `backend/uploads/attendance/YYYY-MM/<uuid>.<ext>` (JPG/PNG/WEBP, maksimal 5 MB). Folder ini **tidak** disajikan secara publik: foto hanya bisa dibuka lewat `GET /api/attendances/:id/photo` oleh pemiliknya atau HRD. Kalau penyimpanan absensi gagal, file foto ikut dihapus.
 
 ## Struktur database
@@ -73,19 +73,25 @@ DDL lengkap ada di [`backend/database/schema.sql`](backend/database/schema.sql).
 **Prasyarat:** Node.js ≥ 22.12 (Better Auth 1.7 adalah paket ESM yang di-`require` dari CommonJS) dan MySQL 8.
 
 ### 1. Database
-Gunakan MySQL lokal, atau jalankan `docker compose up -d` (MySQL 8, password root: `root`).
+Pastikan MySQL **sudah menyala** sebelum menjalankan aplikasi. Pilih salah satu:
+- MySQL lokal (mis. XAMPP: klik **Start** pada MySQL di XAMPP Control Panel), atau
+- `docker compose up -d` (MySQL 8, password root `root`, jadi isi `DB_PASSWORD=root` di `backend/.env`).
 
 ### 2. Jalankan (cukup dari folder root)
 Jalankan **satu per baris** (Windows PowerShell 5.1 tidak mendukung `&&`):
 
 ```powershell
 npm run setup               # install dependensi root, backend, dan frontend (cukup sekali)
-copy backend.env.example backend.env   # HANYA jika backend/.env belum ada; lalu isi DB_* dan BETTER_AUTH_SECRET
+copy backend\.env.example backend\.env   # HANYA jika backend\.env belum ada; lalu isi DB_* dan BETTER_AUTH_SECRET
 npm run db:init             # membuat database dexa_wfh dan semua tabel (cukup sekali)
 npm run dev                 # backend (4 service) + frontend sekaligus, mode watch
 ```
 
 Buka **http://localhost:5173**. Untuk berhenti, tekan `Ctrl+C` sekali; backend dan frontend ikut berhenti bersamaan.
+
+Untuk pemakaian sehari-hari cukup: **nyalakan MySQL → `npm run dev` → buka localhost:5173**.
+
+> Jika log menampilkan `ECONNREFUSED ...:3306` atau data karyawan/absensi gagal dimuat, berarti MySQL belum menyala. Nyalakan MySQL, lalu hentikan (`Ctrl+C`) dan jalankan ulang `npm run dev`.
 
 `BETTER_AUTH_SECRET` bisa dibuat dengan: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`
 
@@ -107,7 +113,7 @@ Pada start pertama, akun **Super Admin default** dibuat otomatis. Pada database 
 
 Akun ini bisa diubah lewat `SEED_ADMIN_EMAIL` dan `SEED_ADMIN_PASSWORD`.
 
-Dokumentasi API (Swagger): **http://localhost:3000/api/docs**
+Dokumentasi API (Swagger): **http://localhost:3000/api/docs** (aktif di development; di production hanya jika `SWAGGER_ENABLED=true`).
 
 ---
 
@@ -125,7 +131,7 @@ Dokumentasi API (Swagger): **http://localhost:3000/api/docs**
 | GET | `/api/attendances/:id/photo` | pemilik / HRD | Foto bukti absen (tidak di-cache publik) |
 | GET | `/api/attendances/today` | login | Status absen hari ini |
 | GET | `/api/attendances/me` | login | Riwayat absen sendiri (`from`, `to`, `type`, `page`, `limit`) |
-| GET | `/api/attendances` | HRD | Monitoring semua absensi (`from`, `to`, `employeeId`, `type`, paginasi) |
+| GET | `/api/attendances` | HRD | Monitoring semua absensi (`from`, `to`, `role`=`SUPER_ADMIN`/`ADMIN`/`EMPLOYEE`, `employeeId`, `type`, paginasi) |
 | GET | `/api/attendances/stats` | HRD | Ringkasan kehadiran harian |
 | GET | `/api/employees` | HRD | Daftar karyawan (`search`, `isActive`, paginasi) |
 | GET | `/api/employees/:id` | HRD | Detail karyawan |
@@ -138,14 +144,15 @@ Browser memakai cookie sesi (httpOnly, `SameSite=Lax`). Request yang mengubah da
 ## Fitur frontend
 
 - **Login**: memakai client `better-auth/react`. Pesan error ditampilkan dalam Bahasa Indonesia.
-- **Absen Hari Ini**: jam live (WIB), status check-in dan check-out, serta komponen **PhotoCapture**. Foto bisa diambil dari kamera dengan *watermark* tanggal, jam, dan nama, atau diunggah dari file (drag & drop).
-- **Riwayat Absensi**: filter tanggal dan jenis, paginasi, foto bisa diperbesar.
+- **Absen Hari Ini**: jam live (WIB), status check-in dan check-out, dan form absen yang muat satu layar di PC. Foto bukti diambil lewat **modal** (`PhotoField` + `PhotoCapture`): kamera langsung menyala dengan *watermark* tanggal, jam, dan nama, atau unggah file (drag & drop). Setelah dipilih, pratinjau kecil tampil di form dengan tombol Ganti/Hapus.
+- **Riwayat Absensi**: filter tanggal dan jenis, tombol Reset, paginasi, foto bisa diperbesar.
 - **Profil**: lihat data diri, ubah nomor telepon sendiri, dan ganti password (sesi di perangkat lain ikut dicabut). Data master lainnya (NIK, nama, email, jabatan, hak akses) hanya bisa diubah HRD.
 - **Admin HRD**
   - **Dashboard**: statistik kehadiran hari ini.
   - **Data Karyawan**: CRUD lengkap dengan pencarian, filter status, validasi form, konfirmasi hapus, serta mengaktifkan dan menonaktifkan karyawan.
-  - **Monitoring Absensi**: hanya bisa dilihat, dengan filter rentang tanggal, karyawan, dan jenis.
-- Komponen custom (`frontend/src/components`): `Button`, `TextField`/`SelectField`/`TextAreaField`/`Switch`, `Modal`/`ConfirmDialog`, `DataTable`, `Pagination`, `StatCard`, `Badge`, `Avatar`, `LiveClock`, `PhotoCapture`, `PhotoThumb`, `Toast`, `ProtectedRoute`, `Layout`.
+  - **Monitoring Absensi**: hanya bisa dilihat, dengan filter rentang tanggal, hak akses (Super Admin / Admin HRD / Karyawan), dan jenis, kolom Akses, serta 15 data per halaman (terbaru di atas).
+- **Tabel** (di PC/laptop/tablet): kartu tabel selalu setinggi sisa layar, sehingga rapi walau datanya sedikit. Judul kartu dan judul kolom tetap terlihat; hanya baris data yang di-scroll.
+- Komponen custom (`frontend/src/components`): `Button`, `TextField`/`SelectField`/`TextAreaField`/`Switch`, `PasswordField`, `Modal`/`ConfirmDialog`, `DataTable`, `Pagination`, `StatCard`, `Badge`, `RoleBadge`, `Avatar`, `LiveClock`, `PhotoField`, `PhotoCapture`, `PhotoThumb`, `Toast`, `ProtectedRoute`, `Layout`.
 - **Responsif untuk smartphone, tablet, dan PC/laptop** (diuji di 360, 390, 768, 1024, 1280, 1440, dan 1920 px):
   - Sidebar punya 3 mode: lebar di desktop (bisa diramping-kan, pilihan disimpan), ramping berisi ikon + tooltip di tablet/laptop kecil, dan laci geser dengan top bar di smartphone.
   - Di smartphone, tabel tampil sebagai kartu berlabel (tanpa geser ke samping), form tampil sebagai *bottom sheet*, dan tombol dibuat selebar layar.
@@ -177,7 +184,7 @@ Diuji otomatis dengan **axe-core**: 0 pelanggaran WCAG 2.2 AA di halaman login, 
 
 - Kontras warna teks minimal 4.5:1, dan fokus keyboard selalu terlihat (`:focus-visible`).
 - Tautan "Lewati ke konten utama", landmark (`header`/`nav`/`main`), judul tab per halaman, dan fokus dipindah ke konten saat berpindah halaman.
-- Form: label yang jelas, penanda *(opsional)*, pesan error dibacakan pembaca layar (`role="alert"`, `aria-describedby`), fokus otomatis ke field pertama yang salah, dan checklist syarat password.
+- Form: label yang jelas, field wajib ditandai `*`, pesan error dibacakan pembaca layar (`role="alert"`, `aria-describedby`), fokus otomatis ke field pertama yang salah, dan checklist syarat password.
 - Dialog: fokus terkunci di dalam dialog, tombol Esc untuk menutup, dan fokus kembali ke tombol asal. Konfirmasi hapus memakai `alertdialog` dengan tombol **Batal** sebagai pilihan pertama.
 - Tabel memiliki `caption` dan header `scope="col"`. Notifikasi memakai *live region*.
 - Mendukung `prefers-reduced-motion`, mode kontras tinggi Windows (`forced-colors`), dan target sentuh minimal 44px.
@@ -203,6 +210,8 @@ Diuji otomatis dengan **axe-core**: 0 pelanggaran WCAG 2.2 AA di halaman login, 
 ## Struktur folder
 
 ```
+package.json             # perintah gabungan: setup, db:init, dev, build, start
+docker-compose.yml       # MySQL 8 opsional untuk development
 backend/
   apps/
     api-gateway/         # HTTP gateway: auth guard, employees, attendances, profile, proxy Better Auth
